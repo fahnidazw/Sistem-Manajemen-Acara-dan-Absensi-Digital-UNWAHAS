@@ -48,18 +48,6 @@ $menus = [
         'roles' => ['admin', 'petugas'],
     ],
     [
-        'key'   => 'dokumentasi',
-        'label' => 'Dokumentasi',
-        'href'  => 'admin/dokumentasi.php',
-        'roles' => ['admin'],
-    ],
-    [
-        'key'   => 'sertifikat',
-        'label' => 'Sertifikat',
-        'href'  => $role === 'admin' ? 'admin/sertifikat.php' : 'peserta/sertifikat.php',
-        'roles' => ['admin', 'peserta'],
-    ],
-    [
         'key'   => 'laporan',
         'label' => 'Laporan',
         'href'  => 'admin/laporan.php',
