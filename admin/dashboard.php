@@ -5,7 +5,7 @@ requireRole(['admin']);
 
 $pageTitle = 'Dashboard Admin';
 $activeNav = 'dashboard';
-$subLabel  = 'Ringkasan acara, kehadiran real-time, sesi aktif, & aktivitas sistem';
+$subLabel  = 'Ringkasan acara, kehadiran real-time, dan sesi aktif UNWAHAS';
 
 $totalAcara     = 0;
 $totalPendaftar = 0;
@@ -60,20 +60,6 @@ $sqlSesi = "
 if ($resSesi = mysqli_query($koneksi, $sqlSesi)) {
     while ($row = mysqli_fetch_assoc($resSesi)) {
         $sesiAktif[] = $row;
-    }
-}
-
-$logs = [];
-$sqlLog = "
-    SELECT la.aksi, la.deskripsi, la.created_at, u.name AS user_name
-    FROM log_aktivitas la
-    LEFT JOIN users u ON u.id = la.user_id
-    ORDER BY la.created_at DESC
-    LIMIT 6
-";
-if ($resLog = mysqli_query($koneksi, $sqlLog)) {
-    while ($row = mysqli_fetch_assoc($resLog)) {
-        $logs[] = $row;
     }
 }
 
@@ -226,14 +212,14 @@ require_once __DIR__ . '/../header.php';
         </div>
 
         <a href="<?= htmlspecialchars(baseUrl('admin/acara.php'), ENT_QUOTES, 'UTF-8') ?>"
-           class="mt-4 block w-full text-center py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+           class="mt-4 block w-full text-center py-2.5 px-4 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold transition">
             Atur Sesi & Acara →
         </a>
     </div>
 </div>
 
 <!-- TABEL ACARA DENGAN PENCARIAN & FILTER -->
-<div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs mb-6">
+<div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
         <div>
             <h2 class="font-extrabold text-slate-900">Daftar Kehadiran Acara</h2>
@@ -300,30 +286,6 @@ require_once __DIR__ . '/../header.php';
             </tbody>
         </table>
     </div>
-</div>
-
-<!-- LOG AKTIVITAS TERBARU -->
-<div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-    <h2 class="font-extrabold text-slate-900 mb-3">Log Aktivitas Terbaru</h2>
-    <?php if (empty($logs)): ?>
-        <p class="text-xs text-slate-500">Belum ada catatan aktivitas pengguna.</p>
-    <?php else: ?>
-        <div class="divide-y divide-slate-100 text-xs sm:text-sm">
-            <?php foreach ($logs as $lg): ?>
-                <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <div>
-                        <span class="font-bold text-emerald-800"><?= htmlspecialchars($lg['user_name'] ?? 'Sistem', ENT_QUOTES, 'UTF-8') ?></span>
-                        <span class="mx-1.5 text-slate-300">•</span>
-                        <span class="font-semibold text-slate-700"><?= htmlspecialchars($lg['aksi'], ENT_QUOTES, 'UTF-8') ?>:</span>
-                        <span class="text-slate-600"><?= htmlspecialchars($lg['deskripsi'] ?? '', ENT_QUOTES, 'UTF-8') ?></span>
-                    </div>
-                    <span class="text-[11px] text-slate-400 shrink-0">
-                        <?= $lg['created_at'] ? date('d M H:i', strtotime($lg['created_at'])) : '-' ?>
-                    </span>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    <?php endif; ?>
 </div>
 
 <script>

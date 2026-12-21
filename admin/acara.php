@@ -47,7 +47,6 @@ function normalizeDatetimeLocal(?string $val): ?string
     return $ts ? date('Y-m-d H:i:s', $ts) : null;
 }
 
-// Export CSV daftar acara
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="daftar_acara_unwahas_' . date('Ymd_His') . '.csv"');
@@ -381,20 +380,19 @@ require_once __DIR__ . '/../header.php';
     }
 </style>
 
-<!-- BANNER BERGERAK MANAJEMEN ACARA -->
-<div class="acara-banner-bg relative overflow-hidden rounded-3xl text-white p-6 sm:p-7 mb-6 shadow-xl border border-emerald-500/35">
+<div class="acara-banner-bg relative overflow-hidden rounded-2xl sm:rounded-3xl text-white p-5 sm:p-7 mb-5 sm:mb-6 shadow-xl border border-emerald-500/35">
     <svg class="pointer-events-none absolute inset-0 w-full h-full opacity-20" viewBox="0 0 900 220" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
         <circle cx="770" cy="40" r="80" fill="none" stroke="#a7f3d0" stroke-width="1.5" stroke-dasharray="6 6" class="anim-drift-slow"/>
         <rect x="640" y="130" width="66" height="66" rx="16" fill="#34d399" fill-opacity="0.18" transform="rotate(14 673 163)" class="anim-float-soft"/>
     </svg>
 
     <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-lime-200">
+        <div class="min-w-0">
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] sm:text-xs font-semibold text-lime-200">
                 <span class="w-2 h-2 rounded-full bg-lime-300 animate-ping"></span>
                 Event & Session Builder
             </span>
-            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-2.5">
+            <h2 class="text-xl sm:text-3xl font-extrabold tracking-tight mt-2.5 break-words">
                 Manajemen Acara & Sesi Absensi
             </h2>
             <p class="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-2xl">
@@ -402,50 +400,47 @@ require_once __DIR__ . '/../header.php';
             </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
             <a href="?export=csv"
-               class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-xs transition">
+               class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-xs transition text-center">
                 Export CSV
             </a>
             <a href="#form-acara-box"
-               class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-emerald-950 text-xs sm:text-sm font-extrabold shadow-md transition transform hover:-translate-y-0.5">
+               class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-emerald-950 text-xs sm:text-sm font-extrabold shadow-md transition text-center">
                 + <?= $editAcara ? 'Edit Acara #' . (int) $editAcara['id'] : 'Tambah Acara' ?>
             </a>
         </div>
     </div>
 </div>
 
-<!-- RINGKASAN KPI -->
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Acara</div>
-        <div class="mt-1.5 text-2xl sm:text-3xl font-extrabold text-slate-900"><?= $totalAcaraKpi ?></div>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5 sm:mb-6">
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
+        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Acara</div>
+        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900"><?= $totalAcaraKpi ?></div>
     </div>
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pendaftaran Buka</div>
-        <div class="mt-1.5 text-2xl sm:text-3xl font-extrabold text-emerald-700"><?= $totalBukaDaftar ?></div>
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
+        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Pendaftaran Buka</div>
+        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-emerald-700"><?= $totalBukaDaftar ?></div>
     </div>
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sesi Check-In Buka</div>
-        <div class="mt-1.5 text-2xl sm:text-3xl font-extrabold text-teal-700"><?= $totalSesiBuka ?></div>
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
+        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Sesi Check-In Buka</div>
+        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-teal-700"><?= $totalSesiBuka ?></div>
     </div>
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Akumulasi Kuota</div>
-        <div class="mt-1.5 text-2xl sm:text-3xl font-extrabold text-slate-900"><?= $totalKuotaKpi ?></div>
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
+        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Akumulasi Kuota</div>
+        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900"><?= $totalKuotaKpi ?></div>
     </div>
 </div>
 
 <?php if ($flash): ?>
     <?php $isOk = $flash['type'] === 'success'; ?>
-    <div class="mb-6 px-4 py-3.5 rounded-2xl border text-sm font-semibold <?= $isOk ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700' ?>">
+    <div class="mb-5 sm:mb-6 px-4 py-3.5 rounded-2xl border text-xs sm:text-sm font-semibold <?= $isOk ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700' ?>">
         <?= htmlspecialchars($flash['text'], ENT_QUOTES, 'UTF-8') ?>
     </div>
 <?php endif; ?>
 
-<!-- FORM TAMBAH/EDIT ACARA + PENGATURAN SESI ABSENSI -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-    <!-- Form Acara -->
-    <div id="form-acara-box" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 mb-5 sm:mb-6">
+    <div id="form-acara-box" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
         <div class="flex items-center justify-between gap-2 mb-4">
             <div>
                 <h3 class="text-base sm:text-lg font-extrabold text-slate-900">
@@ -455,13 +450,13 @@ require_once __DIR__ . '/../header.php';
             </div>
             <?php if ($editAcara): ?>
                 <a href="<?= htmlspecialchars(baseUrl('admin/acara.php'), ENT_QUOTES, 'UTF-8') ?>"
-                   class="text-xs font-bold text-slate-500 hover:text-slate-800 underline">
+                   class="text-xs font-bold text-slate-500 hover:text-slate-800 underline shrink-0">
                     Batal Edit
                 </a>
             <?php endif; ?>
         </div>
 
-        <form method="POST" action="" class="space-y-4">
+        <form method="POST" action="" class="space-y-3.5 sm:space-y-4">
             <input type="hidden" name="aksi" value="simpan_acara">
             <input type="hidden" name="acara_id" value="<?= (int) ($editAcara['id'] ?? 0) ?>">
 
@@ -540,8 +535,7 @@ require_once __DIR__ . '/../header.php';
         </form>
     </div>
 
-    <!-- Panel Sesi Absensi -->
-    <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+    <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
         <div>
             <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Sesi Absensi</h3>
             <p class="text-xs text-slate-500 mb-4">Kelola sesi check-in per acara & buka/tutup akses scan</p>
@@ -563,7 +557,6 @@ require_once __DIR__ . '/../header.php';
                     </select>
                 </form>
 
-                <!-- Form Tambah Sesi -->
                 <form method="POST" action="" class="space-y-3 p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/70 mb-4">
                     <input type="hidden" name="aksi" value="tambah_sesi">
                     <input type="hidden" name="acara_id" value="<?= $selectedAcaraId ?>">
@@ -573,7 +566,7 @@ require_once __DIR__ . '/../header.php';
                            placeholder="Contoh: Sesi Pagi / Registrasi Ulang"
                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                             <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Waktu Buka</label>
                             <input type="datetime-local" name="waktu_buka" required
@@ -586,26 +579,25 @@ require_once __DIR__ . '/../header.php';
                         </div>
                     </div>
 
-                    <div class="flex items-center justify-between gap-2 pt-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                             <input type="checkbox" name="is_open" value="1" checked class="rounded text-emerald-700 focus:ring-emerald-600">
                             <span>Langsung buka sesi</span>
                         </label>
                         <button type="submit"
-                                class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
+                                class="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
                             + Sesi
                         </button>
                     </div>
                 </form>
 
-                <!-- Daftar Sesi Acara Terpilih -->
-                <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
                     <?php if (empty($sesiRows)): ?>
                         <div class="text-xs text-slate-500 text-center py-3">Belum ada sesi absensi pada acara ini.</div>
                     <?php else: ?>
                         <?php foreach ($sesiRows as $sr): ?>
                             <?php $isOpen = (int) ($sr['is_open'] ?? 0) === 1; ?>
-                            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+                            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="text-xs font-bold text-slate-900 truncate"><?= htmlspecialchars($sr['nama_sesi'], ENT_QUOTES, 'UTF-8') ?></div>
                                     <div class="text-[11px] text-slate-500">
@@ -643,14 +635,13 @@ require_once __DIR__ . '/../header.php';
     </div>
 </div>
 
-<!-- TABEL DAFTAR ACARA DENGAN PENCARIAN, FILTER & QUICK STATUS -->
-<div class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs">
+<div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
         <div>
             <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Semua Acara</h3>
             <p class="text-xs text-slate-500">Ubah status cepat, duplikasi acara, kelola sesi, atau edit detail</p>
         </div>
-        <div class="flex flex-col sm:flex-row gap-2.5">
+        <div class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
             <input type="text" id="cariAcaraManajemen" onkeyup="filterAcaraManajemen()"
                    placeholder="Cari judul, fakultas, lokasi..."
                    class="w-full sm:w-64 px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
@@ -666,93 +657,95 @@ require_once __DIR__ . '/../header.php';
         </div>
     </div>
 
-    <div class="overflow-x-auto">
-        <table id="tabelAcaraManajemen" class="w-full text-left border-collapse text-sm">
-            <thead>
-                <tr class="border-b border-slate-200 text-xs uppercase text-slate-500 bg-slate-50/90">
-                    <th class="py-3 px-4">Acara</th>
-                    <th class="py-3 px-4">Lokasi & Fakultas</th>
-                    <th class="py-3 px-4">Jadwal</th>
-                    <th class="py-3 px-4">Sesi / Daftar / Kuota</th>
-                    <th class="py-3 px-4">Status Cepat</th>
-                    <th class="py-3 px-4 text-right">Aksi</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                <?php if (empty($acaraRows)): ?>
-                    <tr>
-                        <td colspan="6" class="py-7 px-4 text-center text-slate-500">Belum ada acara terdaftar.</td>
+    <div class="overflow-x-auto -mx-4 sm:mx-0">
+        <div class="inline-block min-w-full align-middle px-4 sm:px-0">
+            <table id="tabelAcaraManajemen" class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                    <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/90">
+                        <th class="py-3 px-3 sm:px-4">Acara</th>
+                        <th class="py-3 px-3 sm:px-4">Lokasi & Fakultas</th>
+                        <th class="py-3 px-3 sm:px-4">Jadwal</th>
+                        <th class="py-3 px-3 sm:px-4">Sesi / Daftar / Kuota</th>
+                        <th class="py-3 px-3 sm:px-4">Status Cepat</th>
+                        <th class="py-3 px-3 sm:px-4 text-right">Aksi</th>
                     </tr>
-                <?php else: ?>
-                    <?php foreach ($acaraRows as $ac): ?>
-                        <?php $st = $ac['status'] ?? 'draft'; ?>
-                        <?php $kuotaLabel = (int) ($ac['kuota'] ?? 0) > 0 ? (int) $ac['kuota'] : '∞'; ?>
-                        <tr class="hover:bg-emerald-50/40 transition" data-status="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>">
-                            <td class="py-3 px-4 font-bold text-slate-900">
-                                <div><?= htmlspecialchars($ac['judul'], ENT_QUOTES, 'UTF-8') ?></div>
-                                <?php if (!empty($ac['deskripsi'])): ?>
-                                    <div class="text-xs font-normal text-slate-400 truncate max-w-xs"><?= htmlspecialchars($ac['deskripsi'], ENT_QUOTES, 'UTF-8') ?></div>
-                                <?php endif; ?>
-                            </td>
-                            <td class="py-3 px-4 text-slate-600">
-                                <div class="font-medium text-slate-700"><?= htmlspecialchars($ac['lokasi'], ENT_QUOTES, 'UTF-8') ?></div>
-                                <div class="text-xs text-slate-400"><?= htmlspecialchars($ac['fakultas'] ?: 'Universitas', ENT_QUOTES, 'UTF-8') ?></div>
-                            </td>
-                            <td class="py-3 px-4 text-slate-600 whitespace-nowrap">
-                                <?= date('d M Y H:i', strtotime($ac['tanggal_mulai'])) ?>
-                            </td>
-                            <td class="py-3 px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                                <span class="text-emerald-700 font-bold"><?= (int) $ac['sesi_buka'] ?>/<?= (int) $ac['jml_sesi'] ?></span> sesi
-                                <span class="text-slate-300 mx-1">•</span>
-                                <span><?= (int) $ac['jml_pendaftar'] ?>/<?= $kuotaLabel ?></span> daftar
-                            </td>
-                            <td class="py-3 px-4">
-                                <form method="POST" action="" class="inline">
-                                    <input type="hidden" name="aksi" value="quick_status">
-                                    <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
-                                    <select name="status" onchange="this.form.submit()"
-                                            class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200/80 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer">
-                                        <?php foreach ($allowedStatus as $stOpt): ?>
-                                            <option value="<?= htmlspecialchars($stOpt, ENT_QUOTES, 'UTF-8') ?>" <?= $st === $stOpt ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars(str_replace('_', ' ', $stOpt), ENT_QUOTES, 'UTF-8') ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </form>
-                            </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1.5">
-                                    <a href="?acara_id=<?= (int) $ac['id'] ?>"
-                                       class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                                        Sesi
-                                    </a>
-                                    <a href="?edit=<?= (int) $ac['id'] ?>&acara_id=<?= (int) $ac['id'] ?>#form-acara-box"
-                                       class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition">
-                                        Edit
-                                    </a>
-                                    <form method="POST" action="" class="inline">
-                                        <input type="hidden" name="aksi" value="duplikat_acara">
-                                        <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
-                                        <button type="submit"
-                                                class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold transition cursor-pointer">
-                                            Salin
-                                        </button>
-                                    </form>
-                                    <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus acara ini?');">
-                                        <input type="hidden" name="aksi" value="hapus_acara">
-                                        <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
-                                        <button type="submit"
-                                                class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer">
-                                            Hapus
-                                        </button>
-                                    </form>
-                                </div>
-                            </td>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <?php if (empty($acaraRows)): ?>
+                        <tr>
+                            <td colspan="6" class="py-7 px-4 text-center text-slate-500">Belum ada acara terdaftar.</td>
                         </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </tbody>
-        </table>
+                    <?php else: ?>
+                        <?php foreach ($acaraRows as $ac): ?>
+                            <?php $st = $ac['status'] ?? 'draft'; ?>
+                            <?php $kuotaLabel = (int) ($ac['kuota'] ?? 0) > 0 ? (int) $ac['kuota'] : '∞'; ?>
+                            <tr class="hover:bg-emerald-50/40 transition" data-status="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>">
+                                <td class="py-3 px-3 sm:px-4 font-bold text-slate-900">
+                                    <div><?= htmlspecialchars($ac['judul'], ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php if (!empty($ac['deskripsi'])): ?>
+                                        <div class="text-xs font-normal text-slate-400 truncate max-w-[200px] sm:max-w-xs"><?= htmlspecialchars($ac['deskripsi'], ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="py-3 px-3 sm:px-4 text-slate-600">
+                                    <div class="font-medium text-slate-700"><?= htmlspecialchars($ac['lokasi'], ENT_QUOTES, 'UTF-8') ?></div>
+                                    <div class="text-xs text-slate-400"><?= htmlspecialchars($ac['fakultas'] ?: 'Universitas', ENT_QUOTES, 'UTF-8') ?></div>
+                                </td>
+                                <td class="py-3 px-3 sm:px-4 text-slate-600 whitespace-nowrap">
+                                    <?= date('d M Y H:i', strtotime($ac['tanggal_mulai'])) ?>
+                                </td>
+                                <td class="py-3 px-3 sm:px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                    <span class="text-emerald-700 font-bold"><?= (int) $ac['sesi_buka'] ?>/<?= (int) $ac['jml_sesi'] ?></span> sesi
+                                    <span class="text-slate-300 mx-1">•</span>
+                                    <span><?= (int) $ac['jml_pendaftar'] ?>/<?= $kuotaLabel ?></span> daftar
+                                </td>
+                                <td class="py-3 px-3 sm:px-4">
+                                    <form method="POST" action="" class="inline">
+                                        <input type="hidden" name="aksi" value="quick_status">
+                                        <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
+                                        <select name="status" onchange="this.form.submit()"
+                                                class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200/80 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer">
+                                            <?php foreach ($allowedStatus as $stOpt): ?>
+                                                <option value="<?= htmlspecialchars($stOpt, ENT_QUOTES, 'UTF-8') ?>" <?= $st === $stOpt ? 'selected' : '' ?>>
+                                                    <?= htmlspecialchars(str_replace('_', ' ', $stOpt), ENT_QUOTES, 'UTF-8') ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </form>
+                                </td>
+                                <td class="py-3 px-3 sm:px-4 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1 sm:gap-1.5">
+                                        <a href="?acara_id=<?= (int) $ac['id'] ?>"
+                                           class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                                            Sesi
+                                        </a>
+                                        <a href="?edit=<?= (int) $ac['id'] ?>&acara_id=<?= (int) $ac['id'] ?>#form-acara-box"
+                                           class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition">
+                                            Edit
+                                        </a>
+                                        <form method="POST" action="" class="inline">
+                                            <input type="hidden" name="aksi" value="duplikat_acara">
+                                            <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold transition cursor-pointer">
+                                                Salin
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus acara ini?');">
+                                            <input type="hidden" name="aksi" value="hapus_acara">
+                                            <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
