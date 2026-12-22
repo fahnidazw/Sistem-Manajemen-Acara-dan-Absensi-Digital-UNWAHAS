@@ -31,7 +31,7 @@ $menus = [
     ],
     [
         'key'   => 'scan',
-        'label' => 'Scan & Manual',
+        'label' => 'Daftar Hadir',
         'href'  => $role === 'admin' ? 'admin/scan_absensi.php' : 'petugas/scan_absensi.php',
         'roles' => ['admin', 'petugas'],
     ],

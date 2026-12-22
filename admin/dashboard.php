@@ -77,10 +77,112 @@ require_once __DIR__ . '/../header.php';
             radial-gradient(circle at 88% 75%, rgba(45, 212, 191, 0.22) 0%, transparent 45%),
             linear-gradient(125deg, #065f46 0%, #064e3b 48%, #134e4a 100%);
     }
+
+    @keyframes dashRise {
+        from {
+            opacity: 0;
+            transform: translateY(12px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes floatSlow {
+        0%, 100% {
+            transform: translateY(0px);
+        }
+        50% {
+            transform: translateY(-6px);
+        }
+    }
+
+    @keyframes driftRotate {
+        0% {
+            transform: rotate(0deg);
+        }
+        100% {
+            transform: rotate(360deg);
+        }
+    }
+
+    @keyframes barPulse {
+        0%, 100% {
+            transform: scaleY(1);
+            opacity: 0.85;
+        }
+        50% {
+            transform: scaleY(0.68);
+            opacity: 1;
+        }
+    }
+
+    @keyframes scanSweep {
+        0% {
+            transform: translateY(-100%);
+            opacity: 0;
+        }
+        20% {
+            opacity: 0.7;
+        }
+        80% {
+            opacity: 0.7;
+        }
+        100% {
+            transform: translateY(260%);
+            opacity: 0;
+        }
+    }
+
+    .anim-dash-enter {
+        animation: dashRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation-delay: calc(var(--dash-idx, 0) * 65ms);
+    }
+
+    .anim-float-soft {
+        animation: floatSlow 4.6s ease-in-out infinite;
+    }
+
+    .anim-drift-slow {
+        transform-origin: 760px 45px;
+        animation: driftRotate 28s linear infinite;
+    }
+
+    .anim-mini-bar {
+        transform-origin: bottom;
+        animation: barPulse 2.2s ease-in-out infinite;
+    }
+
+    .anim-scan-line {
+        animation: scanSweep 3.2s ease-in-out infinite;
+    }
+
+    .dash-row {
+        transition: background-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .dash-row:hover {
+        background-color: rgba(236, 253, 245, 0.55);
+        transform: translateX(2px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .anim-dash-enter,
+        .anim-float-soft,
+        .anim-drift-slow,
+        .anim-mini-bar,
+        .anim-scan-line,
+        .dash-row {
+            animation: none !important;
+            transition: none !important;
+            transform: none !important;
+        }
+    }
 </style>
 
 <!-- HERO BANNER BERMOTIF & BERILUSTRASI -->
-<div class="hero-motif relative overflow-hidden rounded-3xl text-white p-6 sm:p-7 mb-6 shadow-xl border border-emerald-600/40">
+<div class="hero-motif anim-dash-enter relative overflow-hidden rounded-3xl text-white p-6 sm:p-7 mb-6 shadow-xl border border-emerald-600/40" style="--dash-idx: 0;">
     <svg class="pointer-events-none absolute inset-0 w-full h-full opacity-20" viewBox="0 0 900 260" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
         <defs>
             <pattern id="heroDots" width="24" height="24" patternUnits="userSpaceOnUse">
@@ -107,29 +209,34 @@ require_once __DIR__ . '/../header.php';
 
             <div class="mt-5 flex flex-wrap items-center gap-2.5">
                 <a href="<?= htmlspecialchars(baseUrl('admin/acara.php'), ENT_QUOTES, 'UTF-8') ?>"
-                   class="px-4 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-emerald-950 text-xs sm:text-sm font-extrabold shadow-md transition transform hover:-translate-y-0.5">
+                   class="px-4 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-emerald-950 text-xs sm:text-sm font-extrabold shadow-md transition transform hover:-translate-y-0.5 active:scale-[0.99]">
                     + Buat Acara Baru
                 </a>
                 <a href="<?= htmlspecialchars(baseUrl('admin/scan_absensi.php'), ENT_QUOTES, 'UTF-8') ?>"
-                   class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-xs transition transform hover:-translate-y-0.5">
+                   class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-xs transition transform hover:-translate-y-0.5 active:scale-[0.99]">
                     Scan QR / KTM
                 </a>
             </div>
         </div>
 
         <div class="hidden sm:flex items-center justify-center shrink-0 anim-float-soft">
-            <div class="w-44 h-36 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 p-3.5 shadow-lg flex flex-col justify-between">
-                <div class="flex items-center justify-between">
+            <div class="relative overflow-hidden w-44 h-36 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 p-3.5 shadow-lg flex flex-col justify-between">
+                <div class="anim-scan-line pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-lime-300/25 to-transparent"></div>
+
+                <div class="relative z-10 flex items-center justify-between">
                     <span class="w-7 h-7 rounded-lg bg-lime-300/20 border border-lime-300/40 flex items-center justify-center text-lime-300 font-extrabold text-xs">QR</span>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-200 bg-emerald-950/50 px-2 py-0.5 rounded-full">Live</span>
+                    <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-200 bg-emerald-950/50 px-2 py-0.5 rounded-full">
+                        <span class="w-1.5 h-1.5 rounded-full bg-lime-300 animate-pulse"></span>
+                        Live
+                    </span>
                 </div>
-                <div class="grid grid-cols-4 gap-1.5 items-end h-12 pt-1">
-                    <span class="bg-emerald-300/40 rounded-t h-5"></span>
-                    <span class="bg-emerald-300/65 rounded-t h-8"></span>
-                    <span class="bg-lime-300 rounded-t h-11"></span>
-                    <span class="bg-teal-300/75 rounded-t h-7"></span>
+                <div class="relative z-10 grid grid-cols-4 gap-1.5 items-end h-12 pt-1">
+                    <span class="anim-mini-bar bg-emerald-300/40 rounded-t h-5" style="animation-delay: 0ms;"></span>
+                    <span class="anim-mini-bar bg-emerald-300/65 rounded-t h-8" style="animation-delay: 180ms;"></span>
+                    <span class="anim-mini-bar bg-lime-300 rounded-t h-11" style="animation-delay: 360ms;"></span>
+                    <span class="anim-mini-bar bg-teal-300/75 rounded-t h-7" style="animation-delay: 540ms;"></span>
                 </div>
-                <div class="text-[11px] font-semibold text-emerald-100 truncate">
+                <div class="relative z-10 text-[11px] font-semibold text-emerald-100 truncate">
                     Monitoring HadirAcara
                 </div>
             </div>
@@ -139,42 +246,43 @@ require_once __DIR__ . '/../header.php';
 
 <!-- 4 KARTU KPI -->
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+    <div class="anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200" style="--dash-idx: 1;">
         <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Acara</div>
         <div class="mt-2 text-3xl font-extrabold text-slate-900"><?= $totalAcara ?></div>
         <div class="mt-1.5 text-xs font-medium text-emerald-700">Seluruh kegiatan UNWAHAS</div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+    <div class="anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200" style="--dash-idx: 2;">
         <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Peserta Terdaftar</div>
         <div class="mt-2 text-3xl font-extrabold text-slate-900"><?= $totalPendaftar ?></div>
         <div class="mt-1.5 text-xs font-medium text-slate-500">Status pendaftaran aktif</div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+    <div class="anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200" style="--dash-idx: 3;">
         <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Sudah Check-In</div>
         <div class="mt-2 text-3xl font-extrabold text-emerald-700"><?= $totalHadir ?></div>
         <div class="mt-1.5 text-xs font-medium text-slate-500">Kehadiran tervalidasi</div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+    <div class="anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200" style="--dash-idx: 4;">
         <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Persentase Hadir</div>
         <div class="mt-2 text-3xl font-extrabold text-teal-700"><?= $persenHadir ?>%</div>
         <div class="w-full bg-slate-100 h-2 rounded-full mt-2.5 overflow-hidden">
-            <div class="bg-gradient-to-r from-emerald-600 to-teal-500 h-2 rounded-full transition-all duration-500" style="width: <?= min(100, $persenHadir) ?>%"></div>
+            <div class="bg-gradient-to-r from-emerald-600 to-teal-500 h-2 rounded-full transition-all duration-700" style="width: <?= min(100, $persenHadir) ?>%"></div>
         </div>
     </div>
 </div>
 
 <!-- GRAFIK + SESI ABSENSI AKTIF -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-    <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+    <div class="lg:col-span-2 anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition" style="--dash-idx: 5;">
         <div class="flex items-center justify-between gap-2 mb-4">
             <div>
                 <h2 class="font-extrabold text-slate-900">Grafik Pendaftar vs Kehadiran</h2>
                 <p class="text-xs text-slate-500">Perbandingan jumlah terdaftar dan hadir per acara</p>
             </div>
-            <span class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
                 Real-Time
             </span>
         </div>
@@ -183,11 +291,14 @@ require_once __DIR__ . '/../header.php';
         </div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+    <div class="anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between" style="--dash-idx: 6;">
         <div>
             <div class="flex items-center justify-between gap-2 mb-3">
                 <h2 class="font-extrabold text-slate-900">Sesi Absensi Aktif</h2>
-                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-lime-100 text-emerald-900">
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-lime-100 text-emerald-900">
+                    <?php if (!empty($sesiAktif)): ?>
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping"></span>
+                    <?php endif; ?>
                     <?= count($sesiAktif) ?> Buka
                 </span>
             </div>
@@ -199,10 +310,13 @@ require_once __DIR__ . '/../header.php';
             <?php else: ?>
                 <div class="space-y-2.5">
                     <?php foreach ($sesiAktif as $sa): ?>
-                        <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
-                            <div class="text-xs font-extrabold text-emerald-950 truncate"><?= htmlspecialchars($sa['nama_sesi'], ENT_QUOTES, 'UTF-8') ?></div>
-                            <div class="text-[11px] text-emerald-800 truncate mt-0.5"><?= htmlspecialchars($sa['nama_acara'], ENT_QUOTES, 'UTF-8') ?></div>
-                            <div class="text-[10px] text-slate-500 mt-1">
+                        <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70 transition hover:bg-emerald-50 hover:translate-x-0.5">
+                            <div class="flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse shrink-0"></span>
+                                <div class="text-xs font-extrabold text-emerald-950 truncate"><?= htmlspecialchars($sa['nama_sesi'], ENT_QUOTES, 'UTF-8') ?></div>
+                            </div>
+                            <div class="text-[11px] text-emerald-800 truncate mt-0.5 pl-3.5"><?= htmlspecialchars($sa['nama_acara'], ENT_QUOTES, 'UTF-8') ?></div>
+                            <div class="text-[10px] text-slate-500 mt-1 pl-3.5">
                                 <?= date('d M H:i', strtotime($sa['waktu_buka'])) ?> – <?= date('H:i', strtotime($sa['waktu_tutup'])) ?>
                             </div>
                         </div>
@@ -212,14 +326,14 @@ require_once __DIR__ . '/../header.php';
         </div>
 
         <a href="<?= htmlspecialchars(baseUrl('admin/acara.php'), ENT_QUOTES, 'UTF-8') ?>"
-           class="mt-4 block w-full text-center py-2.5 px-4 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold transition">
+           class="mt-4 block w-full text-center py-2.5 px-4 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold transition transform hover:-translate-y-0.5">
             Atur Sesi & Acara →
         </a>
     </div>
 </div>
 
 <!-- TABEL ACARA DENGAN PENCARIAN & FILTER -->
-<div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+<div class="anim-dash-enter bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs" style="--dash-idx: 7;">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
         <div>
             <h2 class="font-extrabold text-slate-900">Daftar Kehadiran Acara</h2>
@@ -263,7 +377,7 @@ require_once __DIR__ . '/../header.php';
                 <?php else: ?>
                     <?php foreach ($acaraList as $ac): ?>
                         <?php $st = $ac['status']; ?>
-                        <tr class="hover:bg-emerald-50/40 transition" data-status="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>">
+                        <tr class="dash-row" data-status="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>">
                             <td class="py-3 px-4 font-bold text-slate-900"><?= htmlspecialchars($ac['judul'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td class="py-3 px-4 text-slate-600">
                                 <div class="font-medium text-slate-700"><?= htmlspecialchars($ac['fakultas'] ?: 'Universitas', ENT_QUOTES, 'UTF-8') ?></div>
@@ -276,7 +390,10 @@ require_once __DIR__ . '/../header.php';
                                 <?= (int) $ac['jml_terdaftar'] ?>
                             </td>
                             <td class="py-3 px-4">
-                                <span class="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/60">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/60">
+                                    <?php if ($st === 'sedang_berlangsung' || $st === 'pendaftaran_dibuka'): ?>
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                                    <?php endif; ?>
                                     <?= htmlspecialchars(str_replace('_', ' ', $st), ENT_QUOTES, 'UTF-8') ?>
                                 </span>
                             </td>
@@ -313,7 +430,7 @@ if (ctxAdmin) {
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            animation: { duration: 650 },
+            animation: { duration: 750 },
             scales: {
                 y: { beginAtZero: true, ticks: { precision: 0 } }
             }

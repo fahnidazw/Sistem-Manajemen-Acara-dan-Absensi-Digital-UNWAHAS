@@ -31,6 +31,122 @@ function adaTabelDokRiwayat(mysqli $koneksi): bool
     return $res && mysqli_num_rows($res) > 0;
 }
 
+function renderLaporanSpreadsheetHtml(array $detailAcara, array $daftarHadir, bool $autoPrint = false): string
+{
+    $judulAcara    = htmlspecialchars($detailAcara['judul'] ?? '-', ENT_QUOTES, 'UTF-8');
+    $lokasiAcara   = htmlspecialchars($detailAcara['lokasi'] ?? '-', ENT_QUOTES, 'UTF-8');
+    $penyelenggara = htmlspecialchars($detailAcara['penyelenggara'] ?? '-', ENT_QUOTES, 'UTF-8');
+    $tglMulai      = !empty($detailAcara['tanggal_mulai']) ? date('d M Y H:i', strtotime($detailAcara['tanggal_mulai'])) : '-';
+    $tglSelesai    = !empty($detailAcara['tanggal_selesai']) ? date('d M Y H:i', strtotime($detailAcara['tanggal_selesai'])) : '-';
+    $totalHadir    = count($daftarHadir);
+
+    $html = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">";
+    $html .= "<title>Laporan Daftar Hadir - {$judulAcara}</title>";
+    $html .= "<style>
+        body { font-family: Calibri, Arial, sans-serif; color: #0f172a; margin: 24px; background: #ffffff; }
+        .sheet-wrap { max-width: 960px; margin: 0 auto; }
+        .data-table { border-collapse: collapse; width: 100%; font-size: 10.5pt; }
+        .title-cell { font-size: 15pt; font-weight: bold; color: #065f46; text-align: center; padding: 8px 6px 2px 6px; }
+        .subtitle-cell { font-size: 10pt; color: #475569; text-align: center; padding: 2px 6px 12px 6px; }
+        .meta-cell-lbl { font-weight: bold; color: #0f172a; padding: 3px 6px 3px 0; width: 130px; }
+        .meta-cell-val { color: #1e293b; padding: 3px 6px; }
+        .spacer-row td { height: 10px; border: none; }
+        .data-table th.col-hdr {
+            background-color: #047857;
+            color: #ffffff;
+            font-weight: bold;
+            border: 1px solid #065f46;
+            padding: 8px 10px;
+            text-align: left;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .data-table th.col-hdr.center { text-align: center; }
+        .data-table td.cell-item {
+            border: 1px solid #cbd5e1;
+            padding: 7px 10px;
+            vertical-align: middle;
+        }
+        .data-table td.center { text-align: center; }
+        .data-table td.nim-col { mso-number-format: '\\@'; text-align: left; font-family: Consolas, monospace; }
+        .data-table tr.zebra td.cell-item { background-color: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .badge-qr { background-color: #ecfdf5; color: #065f46; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .badge-man { background-color: #f1f5f9; color: #334155; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .footer-note { margin-top: 12px; font-size: 9pt; color: #64748b; text-align: left; }
+        .print-toolbar { margin-bottom: 16px; display: flex; gap: 8px; justify-content: flex-end; }
+        .btn-p { background: #047857; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; }
+        .btn-c { background: #e2e8f0; color: #1e293b; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; }
+        @media print {
+            body { margin: 12px; }
+            .no-print-bar { display: none !important; }
+            @page { size: A4 portrait; margin: 12mm; }
+        }
+    </style></head><body><div class=\"sheet-wrap\">";
+
+    if ($autoPrint) {
+        $html .= "<div class=\"print-toolbar no-print-bar\">
+            <button type=\"button\" class=\"btn-p\" onclick=\"window.print()\">Cetak / Simpan PDF</button>
+            <button type=\"button\" class=\"btn-c\" onclick=\"window.close()\">Tutup</button>
+        </div>";
+    }
+
+    $html .= "<table class=\"data-table\">";
+    $html .= "<tr><td colspan=\"6\" class=\"title-cell\">LAPORAN DAFTAR HADIR ACARA — UNWAHAS</td></tr>";
+    $html .= "<tr><td colspan=\"6\" class=\"subtitle-cell\">Rekapitulasi Kehadiran Peserta Acara yang Telah Selesai</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Nama Acara</td><td colspan=\"5\" class=\"meta-cell-val\">: {$judulAcara}</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Pelaksanaan</td><td colspan=\"5\" class=\"meta-cell-val\">: " . htmlspecialchars($tglMulai, ENT_QUOTES, 'UTF-8') . " s/d " . htmlspecialchars($tglSelesai, ENT_QUOTES, 'UTF-8') . "</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Lokasi</td><td colspan=\"5\" class=\"meta-cell-val\">: {$lokasiAcara}</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Penyelenggara</td><td colspan=\"5\" class=\"meta-cell-val\">: {$penyelenggara}</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Total Hadir</td><td colspan=\"5\" class=\"meta-cell-val\">: <strong>{$totalHadir} Peserta</strong></td></tr>";
+    $html .= "<tr class=\"spacer-row\"><td colspan=\"6\"></td></tr>";
+
+    $html .= "<thead><tr>
+                <th class=\"col-hdr center\" style=\"width:50px;\">No</th>
+                <th class=\"col-hdr\" style=\"width:140px;\">NIM / ID</th>
+                <th class=\"col-hdr\" style=\"width:220px;\">Nama Peserta</th>
+                <th class=\"col-hdr\" style=\"width:210px;\">Instansi / Prodi</th>
+                <th class=\"col-hdr center\" style=\"width:130px;\">Metode</th>
+                <th class=\"col-hdr center\" style=\"width:90px;\">Waktu</th>
+              </tr></thead><tbody>";
+
+    if (empty($daftarHadir)) {
+        $html .= "<tr><td colspan=\"6\" class=\"cell-item center\">Belum ada peserta hadir pada acara ini.</td></tr>";
+    } else {
+        $noE = 1;
+        foreach ($daftarHadir as $idx => $hd) {
+            $metVal   = $hd['metode'] ?? 'manual';
+            $metLabel = match ($metVal) {
+                'barcode_ktm' => 'Barcode KTM',
+                'qr_code'     => 'QR Code',
+                default       => 'Manual',
+            };
+            $metCls   = $metVal === 'manual' ? 'badge-man' : 'badge-qr';
+            $jamTxt   = !empty($hd['waktu_checkin']) ? date('H:i', strtotime($hd['waktu_checkin'])) : '-';
+            $rowCls   = ($idx % 2 === 1) ? ' class="zebra"' : '';
+
+            $html .= "<tr{$rowCls}>";
+            $html .= "<td class=\"cell-item center\">" . ($noE++) . "</td>";
+            $html .= "<td class=\"cell-item nim-col\">" . htmlspecialchars($hd['nim_nik'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
+            $html .= "<td class=\"cell-item\">" . htmlspecialchars($hd['nama_peserta'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
+            $html .= "<td class=\"cell-item\">" . htmlspecialchars($hd['instansi_prodi'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
+            $html .= "<td class=\"cell-item center {$metCls}\">" . htmlspecialchars($metLabel, ENT_QUOTES, 'UTF-8') . "</td>";
+            $html .= "<td class=\"cell-item center\">" . htmlspecialchars($jamTxt, ENT_QUOTES, 'UTF-8') . "</td>";
+            $html .= "</tr>";
+        }
+    }
+
+    $html .= "</tbody></table>";
+    $html .= "<div class=\"footer-note\">Dicetak pada: " . htmlspecialchars(date('d M Y H:i:s'), ENT_QUOTES, 'UTF-8') . "</div>";
+    $html .= "</div>";
+
+    if ($autoPrint) {
+        $html .= "<script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 200); });</script>";
+    }
+
+    $html .= "</body></html>";
+    return $html;
+}
+
 $hasTtd      = adaKolomTtdRiwayat($koneksi);
 $hasDokTable = adaTabelDokRiwayat($koneksi);
 
@@ -118,7 +234,7 @@ if (!$detailAcara) {
          INNER JOIN pendaftaran p ON p.id = ab.pendaftaran_id
          LEFT JOIN users u ON u.id = p.user_id
          WHERE sa.acara_id = ?
-         ORDER BY ab.waktu_checkin DESC, ab.id DESC"
+         ORDER BY ab.waktu_checkin ASC, ab.id ASC"
     );
     if ($stmtH) {
         mysqli_stmt_bind_param($stmtH, 'i', $acaraId);
@@ -130,24 +246,21 @@ if (!$detailAcara) {
         mysqli_stmt_close($stmtH);
     }
 
-    if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="riwayat_hadir_acara_' . $acaraId . '_' . date('Ymd_His') . '.csv"');
-        $out = fopen('php://output', 'w');
-        fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-        fputcsv($out, ['No', 'NIM / ID', 'Nama Peserta', 'Instansi / Prodi', 'Metode', 'Waktu']);
-        $noC = 1;
-        foreach (array_reverse($daftarHadir) as $hc) {
-            fputcsv($out, [
-                $noC++,
-                $hc['nim_nik'] ?: '-',
-                $hc['nama_peserta'] ?: '-',
-                $hc['instansi_prodi'] ?: '-',
-                $hc['metode'] ?: 'manual',
-                !empty($hc['waktu_checkin']) ? date('H:i', strtotime($hc['waktu_checkin'])) : '-',
-            ]);
-        }
-        fclose($out);
+    // Export Excel (.xls) dengan judul rata tengah & format rapi
+    if (isset($_GET['export']) && $_GET['export'] === 'excel') {
+        $filename = 'laporan_hadir_acara_' . $acaraId . '_' . date('Ymd_His') . '.xls';
+        header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        echo renderLaporanSpreadsheetHtml($detailAcara, $daftarHadir, false);
+        exit;
+    }
+
+    // Tampilan lembar cetak laporan (bukan nge-print halaman web)
+    if (isset($_GET['print_view']) && $_GET['print_view'] === '1') {
+        header('Content-Type: text/html; charset=UTF-8');
+        echo renderLaporanSpreadsheetHtml($detailAcara, $daftarHadir, true);
         exit;
     }
 
@@ -200,7 +313,6 @@ require_once __DIR__ . '/../header.php';
     </div>
 
 <?php elseif (!$detailAcara): ?>
-    <!-- TAMPILAN 1: DAFTAR CARD ACARA YANG SUDAH SELESAI -->
     <div class="soft-top-strip rounded-2xl border border-emerald-200/70 p-4 sm:p-6 mb-5 shadow-2xs">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="min-w-0">
@@ -306,7 +418,6 @@ require_once __DIR__ . '/../header.php';
     </div>
 
 <?php else: ?>
-    <!-- TAMPILAN 2: DETAIL ACARA YANG SUDAH SELESAI (GAYA SERAGAM DENGAN SCAN ABSENSI) -->
     <?php
     $jmlHadir  = count($daftarHadir);
     $jmlFoto   = count($daftarDok);
@@ -329,8 +440,8 @@ require_once __DIR__ . '/../header.php';
         <?php endif; ?>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs mb-5 overflow-hidden">
-        <div class="h-1 w-full bg-gradient-to-r from-emerald-600 via-teal-500 to-lime-400"></div>
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs mb-5">
+        <div class="h-1 w-full bg-gradient-to-r from-emerald-600 via-teal-500 to-lime-400 rounded-t-2xl"></div>
 
         <div class="p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div class="min-w-0">
@@ -359,15 +470,37 @@ require_once __DIR__ . '/../header.php';
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <a href="?acara_id=<?= $acaraId ?>&export=csv"
-                   class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition">
-                    Export CSV
-                </a>
+            <!-- TOMBOL PRINT & DOWNLOAD (OPSI PDF ATAU EXCEL) -->
+            <div class="relative flex items-center gap-2 shrink-0">
+                <div class="relative">
+                    <button type="button" onclick="togglePrintDownloadMenu()"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                        <span>Print / Download</span>
+                        <span>▾</span>
+                    </button>
+
+                    <div id="menu-print-download"
+                         class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-slate-200 shadow-lg py-1.5 z-30">
+                        <a href="?acara_id=<?= $acaraId ?>&print_view=1"
+                           target="_blank"
+                           rel="noopener"
+                           onclick="tutupPrintDownloadMenu()"
+                           class="w-full text-left px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center justify-between">
+                            <span>Print / Simpan PDF</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">PDF</span>
+                        </a>
+                        <a href="?acara_id=<?= $acaraId ?>&export=excel"
+                           onclick="tutupPrintDownloadMenu()"
+                           class="w-full text-left px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center justify-between">
+                            <span>Download Excel</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">.XLS</span>
+                        </a>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <div class="px-4 sm:px-6 border-t border-slate-100 bg-slate-50/50 flex items-center gap-4 sm:gap-6 overflow-x-auto">
+        <div class="px-4 sm:px-6 border-t border-slate-100 bg-slate-50/50 rounded-b-2xl flex items-center gap-4 sm:gap-6 overflow-x-auto">
             <?php
             $tabs = [
                 'ringkasan'   => 'Ringkasan Acara',
@@ -440,8 +573,10 @@ require_once __DIR__ . '/../header.php';
         <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-2xs">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div>
-                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Peserta Hadir</h3>
-                    <p class="text-xs text-slate-500">Total tercatat hadir: <?= $jmlHadir ?> peserta</p>
+                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Laporan Daftar Peserta Hadir</h3>
+                    <p class="text-xs text-slate-500">
+                        <?= htmlspecialchars($detailAcara['judul'], ENT_QUOTES, 'UTF-8') ?> • Total hadir: <?= $jmlHadir ?> peserta
+                    </p>
                 </div>
                 <input type="text" id="cariDaftarHadirRiwayat" onkeyup="filterDaftarHadirRiwayat()"
                        placeholder="Cari nama, NIM/ID, prodi..."
@@ -546,6 +681,24 @@ require_once __DIR__ . '/../header.php';
 
 <script>
 let currentKatRiwayat = '';
+
+function togglePrintDownloadMenu() {
+    const menu = document.getElementById('menu-print-download');
+    if (menu) menu.classList.toggle('hidden');
+}
+
+function tutupPrintDownloadMenu() {
+    const menu = document.getElementById('menu-print-download');
+    if (menu) menu.classList.add('hidden');
+}
+
+document.addEventListener('click', function (e) {
+    const menu = document.getElementById('menu-print-download');
+    if (!menu) return;
+    if (!e.target.closest('#menu-print-download') && !e.target.closest('button[onclick="togglePrintDownloadMenu()"]')) {
+        menu.classList.add('hidden');
+    }
+});
 
 function setKategoriRiwayat(btn) {
     if (!btn) return;
