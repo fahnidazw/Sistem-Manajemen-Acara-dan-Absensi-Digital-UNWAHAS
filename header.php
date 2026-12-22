@@ -30,21 +30,9 @@ $menus = [
         'roles' => ['peserta'],
     ],
     [
-        'key'   => 'pendaftaran',
-        'label' => 'Pendaftaran',
-        'href'  => $role === 'admin' ? 'admin/pendaftaran.php' : 'peserta/pendaftaran.php',
-        'roles' => ['admin', 'peserta'],
-    ],
-    [
         'key'   => 'scan',
         'label' => 'Scan & Manual',
         'href'  => $role === 'admin' ? 'admin/scan_absensi.php' : 'petugas/scan_absensi.php',
-        'roles' => ['admin', 'petugas'],
-    ],
-    [
-        'key'   => 'daftar_hadir',
-        'label' => 'Daftar Hadir',
-        'href'  => $role === 'admin' ? 'admin/daftar_hadir.php' : 'petugas/daftar_hadir.php',
         'roles' => ['admin', 'petugas'],
     ],
     [
