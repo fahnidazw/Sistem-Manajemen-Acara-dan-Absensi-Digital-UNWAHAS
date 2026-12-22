@@ -8,7 +8,7 @@ requireRole(['admin']);
 
 $pageTitle = 'Ruang Scan & Absensi';
 $activeNav = 'scan_absensi';
-$subLabel  = 'QR acara dinamis tiap 5 detik, input cepat, absensi manual + TTD, daftar hadir, dan dokumentasi';
+$subLabel  = 'QR acara dinamis tiap 5 detik, absensi manual + TTD, daftar hadir, dan dokumentasi';
 
 const QR_ROTATION_SECONDS = 5;
 
@@ -79,29 +79,6 @@ function resolveUploaderUserId(mysqli $koneksi, int $sessionUserId): int
     }
 
     return 0;
-}
-
-function parseKodeDariScan(string $raw): string
-{
-    $clean = trim($raw);
-    if ($clean === '') {
-        return '';
-    }
-
-    if (stripos($clean, 'NIM:') === 0) {
-        return trim(substr($clean, 4));
-    }
-    if (strpos($clean, '|') !== false) {
-        $parts = explode('|', $clean);
-        foreach ($parts as $part) {
-            $p = trim($part);
-            if ($p !== '' && strtoupper($p) !== 'PESERTA' && stripos($p, 'ACARA:') !== 0) {
-                return $p;
-            }
-        }
-    }
-
-    return $clean;
 }
 
 function getOrCreateDefaultSesi(mysqli $koneksi, int $acaraId): int
@@ -302,118 +279,6 @@ $petugasId     = resolveUploaderUserId($koneksi, $sessionUserId);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0 && $acara !== null) {
     $act = $_POST['act'] ?? '';
 
-    if ($act === 'hapus_acara') {
-        $stmtDel = mysqli_prepare($koneksi, "DELETE FROM acara WHERE id = ?");
-        if ($stmtDel) {
-            mysqli_stmt_bind_param($stmtDel, 'i', $acaraId);
-            mysqli_stmt_execute($stmtDel);
-            mysqli_stmt_close($stmtDel);
-        }
-        header('Location: scan_absensi.php');
-        exit;
-    }
-
-    if ($act === 'scan_hadir') {
-        $activeTab = 'scan';
-        $rawKode   = trim((string) ($_POST['kode_scan'] ?? ''));
-        $kode      = parseKodeDariScan($rawKode);
-        $metode    = trim((string) ($_POST['metode'] ?? 'qr_code'));
-        if (!in_array($metode, ['qr_code', 'barcode_ktm', 'manual'], true)) {
-            $metode = 'qr_code';
-        }
-        $sesiId = getOrCreateDefaultSesi($koneksi, $acaraId);
-
-        if ($kode === '') {
-            $flash = ['type' => 'error', 'title' => 'Kode Kosong', 'msg' => 'Masukkan atau scan NIM / Kode terlebih dahulu.'];
-        } elseif ($sesiId <= 0 || !tableExistsRuang($koneksi, 'absensi')) {
-            $flash = ['type' => 'error', 'title' => 'Sesi Tidak Tersedia', 'msg' => 'Sesi absensi belum dapat disiapkan.'];
-        } else {
-            $pendaftaranRefId = resolvePendaftaranRefId($koneksi, $acaraId, $sesiId, $kode);
-            if ($pendaftaranRefId <= 0) {
-                $flash = [
-                    'type'  => 'error',
-                    'title' => 'Referensi Absensi Kosong',
-                    'msg'   => 'Tabel absensi membutuhkan minimal 1 data referensi pendaftaran di database.',
-                ];
-            } else {
-                $catatanScan = packCatatanAbsensi([
-                    'nim_id'       => $kode,
-                    'nama_peserta' => 'Peserta ' . $kode,
-                ]);
-
-                $stmtCek = mysqli_prepare(
-                    $koneksi,
-                    "SELECT id, catatan FROM absensi
-                     WHERE sesi_absensi_id = ?
-                       AND catatan LIKE ?
-                     ORDER BY id DESC LIMIT 1"
-                );
-                $likeKode = '%"nim_id":"' . mysqli_real_escape_string($koneksi, $kode) . '"%';
-                $absId    = 0;
-                $catLama  = '';
-                if ($stmtCek) {
-                    mysqli_stmt_bind_param($stmtCek, 'is', $sesiId, $likeKode);
-                    mysqli_stmt_execute($stmtCek);
-                    $rCek    = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCek));
-                    $absId   = (int) ($rCek['id'] ?? 0);
-                    $catLama = (string) ($rCek['catatan'] ?? '');
-                    mysqli_stmt_close($stmtCek);
-                }
-
-                $catFinal = packCatatanAbsensi([
-                    'nim_id'       => $kode,
-                    'nama_peserta' => 'Peserta ' . $kode,
-                ], $catLama);
-
-                try {
-                    if ($absId > 0) {
-                        $stmtU = mysqli_prepare($koneksi, "UPDATE absensi SET status_kehadiran = 'hadir', metode = ?, catatan = ?, waktu_checkin = NOW(), petugas_id = NULLIF(?, 0) WHERE id = ?");
-                        if ($stmtU) {
-                            mysqli_stmt_bind_param($stmtU, 'ssii', $metode, $catFinal, $petugasId, $absId);
-                            $ok = mysqli_stmt_execute($stmtU);
-                            mysqli_stmt_close($stmtU);
-                        } else {
-                            $ok = false;
-                        }
-                    } else {
-                        $sqlUpsert = "INSERT INTO absensi (sesi_absensi_id, pendaftaran_id, waktu_checkin, metode, status_kehadiran, catatan, petugas_id)
-                                      VALUES (?, ?, NOW(), ?, 'hadir', ?, NULLIF(?, 0))
-                                      ON DUPLICATE KEY UPDATE
-                                          waktu_checkin = NOW(),
-                                          metode = VALUES(metode),
-                                          status_kehadiran = 'hadir',
-                                          catatan = VALUES(catatan),
-                                          petugas_id = VALUES(petugas_id)";
-                        $stmtI = mysqli_prepare($koneksi, $sqlUpsert);
-                        if ($stmtI) {
-                            mysqli_stmt_bind_param($stmtI, 'iissi', $sesiId, $pendaftaranRefId, $metode, $catatanScan, $petugasId);
-                            $ok = mysqli_stmt_execute($stmtI);
-                            mysqli_stmt_close($stmtI);
-                        } else {
-                            $ok = false;
-                        }
-                    }
-                } catch (mysqli_sql_exception $ex) {
-                    $ok = false;
-                }
-
-                if ($ok) {
-                    $flash = [
-                        'type'  => 'success',
-                        'title' => 'Absensi Tercatat',
-                        'msg'   => 'Kode/NIM ' . $kode . ' tercatat hadir pada acara ini.',
-                    ];
-                } else {
-                    $flash = [
-                        'type'  => 'error',
-                        'title' => 'Gagal Mencatat',
-                        'msg'   => 'Tidak dapat menyimpan data absensi.',
-                    ];
-                }
-            }
-        }
-    }
-
     if ($act === 'absen_manual') {
         $activeTab   = 'manual';
         $nimManual   = trim((string) ($_POST['nim_id'] ?? ''));
@@ -497,20 +362,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0 && $acara !== null) {
                     ];
                 }
             }
-        }
-    }
-
-    if ($act === 'hapus_kehadiran') {
-        $activeTab = 'daftar';
-        $absIdDel  = (int) ($_POST['absensi_id'] ?? 0);
-        if ($absIdDel > 0 && tableExistsRuang($koneksi, 'absensi')) {
-            $stmtD = mysqli_prepare($koneksi, "DELETE FROM absensi WHERE id = ?");
-            if ($stmtD) {
-                mysqli_stmt_bind_param($stmtD, 'i', $absIdDel);
-                mysqli_stmt_execute($stmtD);
-                mysqli_stmt_close($stmtD);
-            }
-            $flash = ['type' => 'success', 'title' => 'Data Dihapus', 'msg' => 'Catatan kehadiran telah dihapus.'];
         }
     }
 
@@ -756,7 +607,7 @@ $totalDokAcara   = count($dokumentasiList);
 $qrInit          = buildRotatingQrPayload($koneksi, $acaraId);
 $kodeAcaraBadge  = 'EVT-' . str_pad((string) $acaraId, 3, '0', STR_PAD_LEFT);
 $fakultasSingkat = !empty($acara['fakultas']) ? strtolower((string) $acara['fakultas']) : 'unwahas';
-$tanggalAcaraStr = !empty($acara['tanggal_mulai']) ? date('Y-m-d', strtotime($acara['tanggal_mulai'])) : date('Y-m-d');
+$tanggalAcaraStr = !empty($acara['tanggal_mulai']) ? date('d M Y', strtotime($acara['tanggal_mulai'])) : date('d M Y');
 $lokasiAcaraStr  = !empty($acara['lokasi']) ? (string) $acara['lokasi'] : '-';
 $judulAcaraStr   = !empty($acara['judul']) ? (string) $acara['judul'] : 'Acara Tidak Ditemukan';
 
@@ -777,6 +628,10 @@ require_once __DIR__ . '/../header.php';
     .anim-ruang-panel { animation: ruangFade 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
     .anim-dot-live  { animation: pulseDot 1.8s ease-in-out infinite; }
 
+    .soft-top-strip {
+        background: linear-gradient(110deg, #ecfdf5 0%, #f0fdfa 55%, #f7fee7 100%);
+    }
+
     .ruang-tab-btn {
         position: relative;
         transition: color 0.2s ease, background-color 0.2s ease;
@@ -790,23 +645,101 @@ require_once __DIR__ . '/../header.php';
         margin: 0 auto;
     }
 
-    #kopCetakDaftarHadir { display: none; }
+    #wadahCetakKhusus {
+        display: none;
+    }
+
+    @page {
+        size: A4 landscape;
+        margin: 12mm;
+    }
 
     @media print {
-        body * { visibility: hidden !important; }
-        #areaCetakPdf, #areaCetakPdf * { visibility: visible !important; }
-        #areaCetakPdf {
-            position: fixed !important;
-            inset: 0 !important;
+        body.sedang-mencetak-daftar > *:not(#wadahCetakKhusus) {
+            display: none !important;
+        }
+        body.sedang-mencetak-daftar {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        #wadahCetakKhusus {
+            display: block !important;
             width: 100% !important;
             background: #ffffff !important;
-            padding: 18px !important;
-            border: none !important;
-            box-shadow: none !important;
+            color: #0f172a !important;
+            font-family: Arial, Helvetica, sans-serif !important;
         }
-        #kopCetakDaftarHadir { display: block !important; }
-        #cariDaftarHadirTabel,
-        .no-print-col { display: none !important; }
+        .cetak-kop {
+            border-bottom: 2px solid #047857;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+        }
+        .cetak-brand {
+            font-size: 13pt;
+            font-weight: 800;
+            color: #047857;
+            letter-spacing: 0.02em;
+        }
+        .cetak-judul {
+            font-size: 11pt;
+            font-weight: 700;
+            color: #0f172a;
+            margin-top: 3px;
+        }
+        .cetak-meta {
+            font-size: 9pt;
+            color: #475569;
+            margin-top: 3px;
+        }
+        .cetak-tabel {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9pt;
+            line-height: 1.35;
+        }
+        .cetak-tabel thead {
+            display: table-header-group;
+        }
+        .cetak-tabel tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .cetak-tabel th {
+            background-color: #047857 !important;
+            color: #ffffff !important;
+            font-weight: 700;
+            font-size: 8.5pt;
+            padding: 7px 9px;
+            border: 1px solid #047857;
+            text-align: left;
+        }
+        .cetak-tabel td {
+            padding: 6px 9px;
+            border: 1px solid #cbd5e1;
+            color: #0f172a;
+            vertical-align: middle;
+        }
+        .cetak-tabel tbody tr:nth-child(even) td {
+            background-color: #f0fdf4 !important;
+        }
+        .cetak-center {
+            text-align: center !important;
+        }
+        .cetak-nowrap {
+            white-space: nowrap;
+        }
+        .cetak-footer {
+            margin-top: 10px;
+            padding-top: 6px;
+            border-top: 1px solid #cbd5e1;
+            font-size: 8.5pt;
+            color: #475569;
+            display: flex;
+            justify-content: space-between;
+        }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -817,14 +750,14 @@ require_once __DIR__ . '/../header.php';
     }
 </style>
 
-<!-- BAR ATAS: KEMBALI KE DAFTAR ACARA (KHUSUS SATU ACARA) -->
-<div class="flex items-center justify-between gap-2 mb-3">
+<!-- BAR ATAS: KEMBALI KE DAFTAR ACARA -->
+<div class="flex items-center justify-between gap-2 mb-2.5">
     <a href="scan_absensi.php"
-       class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-2xs transition">
+       class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-emerald-50/70 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold shadow-2xs transition">
         <span>← Daftar Acara</span>
     </a>
 
-    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/80 text-[11px] font-mono font-bold">
+    <span class="px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-mono font-bold">
         <?= htmlspecialchars($kodeAcaraBadge, ENT_QUOTES, 'UTF-8') ?>
     </span>
 </div>
@@ -832,10 +765,10 @@ require_once __DIR__ . '/../header.php';
 <?php if ($flash): ?>
     <?php
     $isOk   = ($flash['type'] === 'success');
-    $boxCls = $isOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900';
+    $boxCls = $isOk ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950' : 'bg-rose-50 border-rose-200 text-rose-900';
     $tagCls = $isOk ? 'bg-emerald-700 text-white' : 'bg-rose-700 text-white';
     ?>
-    <div class="anim-ruang-panel rounded-xl border px-4 py-3 mb-4 flex items-center gap-2.5 <?= $boxCls ?>">
+    <div class="anim-ruang-panel rounded-xl border px-4 py-2.5 mb-3.5 flex items-center gap-2.5 <?= $boxCls ?>">
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 <?= $tagCls ?>">
             <?= htmlspecialchars($flash['title'], ENT_QUOTES, 'UTF-8') ?>
         </span>
@@ -845,196 +778,186 @@ require_once __DIR__ . '/../header.php';
     </div>
 <?php endif; ?>
 
-<!-- BANNER RINGKAS HEADER ACARA & NAVIGASI 4 TAB -->
-<div class="rounded-2xl bg-gradient-to-r from-[#f2fdf4] via-[#eefcf2] to-[#e9faee] border border-emerald-200/85 shadow-2xs mb-4">
-    <div class="px-4 pt-3.5 pb-0 sm:px-5 sm:pt-4">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="min-w-0">
-                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/90 border border-emerald-200/90 text-[11px] font-bold text-emerald-800">
-                    <span class="anim-dot-live w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                    <span>Ruang Absensi • Hadira UNWAHAS</span>
-                </div>
-
-                <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1.5 tracking-tight break-words">
-                    <?= htmlspecialchars($judulAcaraStr, ENT_QUOTES, 'UTF-8') ?>
-                </h1>
-
-                <p class="mt-1 text-xs text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                    <span>Tanggal: <strong class="font-semibold text-slate-800"><?= htmlspecialchars($tanggalAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong></span>
-                    <span>•</span>
-                    <span>Lokasi: <strong class="font-semibold text-slate-800"><?= htmlspecialchars($lokasiAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong></span>
-                    <span>•</span>
-                    <span class="font-bold text-emerald-800"><?= $totalHadirAcara ?> Hadir</span>
-                </p>
+<!-- CARD HEADER SELARAS DENGAN REFERENSI -->
+<div class="soft-top-strip rounded-2xl border border-emerald-200/70 p-5 sm:p-6 min-h-[112px] mb-4 shadow-2xs flex items-center">
+    <div class="w-full flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                <span class="anim-dot-live w-2 h-2 rounded-full bg-emerald-600"></span>
+                <span>Ruang Absensi • HadirAcara UNWAHAS</span>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0 self-start md:self-center">
-                <!-- DROPDOWN PRINT / DOWNLOAD -->
-                <div id="wrapPrintDownloadMenu" class="relative">
-                    <button type="button" onclick="togglePrintDownloadMenu(event)"
-                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#046c4e] hover:bg-[#03543f] text-white text-xs font-bold shadow-2xs transition cursor-pointer">
-                        <span>Print / Download</span>
-                        <span class="text-[10px]">▾</span>
-                    </button>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 break-words leading-snug">
+                <?= htmlspecialchars($judulAcaraStr, ENT_QUOTES, 'UTF-8') ?>
+            </h2>
 
-                    <div id="menuPrintDownload"
-                         class="hidden absolute right-0 mt-1.5 w-52 rounded-2xl bg-white border border-slate-200/90 shadow-xl p-1.5 z-40">
-                        <button type="button" onclick="pilihAksiExport('pdf')"
-                                class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-left text-xs font-semibold text-slate-800 transition cursor-pointer">
-                            <span>Print / Simpan PDF</span>
-                            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-extrabold tracking-wide">
-                                PDF
-                            </span>
-                        </button>
-
-                        <button type="button" onclick="pilihAksiExport('excel')"
-                                class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-emerald-50/70 text-left text-xs font-semibold text-slate-800 transition cursor-pointer">
-                            <span>Download Excel</span>
-                            <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold tracking-wide">
-                                .XLS
-                            </span>
-                        </button>
-                    </div>
-                </div>
-
-                <form method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>"
-                      onsubmit="return confirm('Hapus acara ini secara permanen?');">
-                    <input type="hidden" name="act" value="hapus_acara">
-                    <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
-                    <button type="submit"
-                            class="px-3 py-2 rounded-xl bg-white/90 hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
-                        Hapus
-                    </button>
-                </form>
-            </div>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                Tanggal: <strong class="font-semibold text-slate-800"><?= htmlspecialchars($tanggalAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong>
+                <span class="mx-1.5">•</span>
+                Lokasi: <strong class="font-semibold text-slate-800"><?= htmlspecialchars($lokasiAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong>
+            </p>
         </div>
 
-        <!-- 4 TAB -->
-        <div class="mt-3.5 border-t border-emerald-200/70 flex items-center gap-5 overflow-x-auto text-xs">
-            <button type="button" data-tab="scan" onclick="gantiTabRuang('scan')"
-                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'scan' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
-                QR Acara (5 Detik) & Input
-            </button>
+        <div class="flex flex-wrap items-center gap-2 shrink-0 self-start md:self-center">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50/90 border border-emerald-200/90 text-xs font-extrabold text-emerald-800">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                <span><?= $totalHadirAcara ?> Hadir</span>
+            </span>
 
-            <button type="button" data-tab="manual" onclick="gantiTabRuang('manual')"
-                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'manual' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
-                Absensi Manual
-            </button>
+            <span class="inline-flex items-center px-3 py-1.5 rounded-full bg-white/90 border border-emerald-200/90 text-xs font-extrabold text-slate-700">
+                <?= $totalDokAcara ?> Dokumentasi
+            </span>
 
-            <button type="button" data-tab="daftar" onclick="gantiTabRuang('daftar')"
-                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'daftar' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
-                Daftar Hadir (<?= $totalHadirAcara ?>)
-            </button>
+            <div id="wrapPrintDownloadMenu" class="relative">
+                <button type="button" onclick="togglePrintDownloadMenu(event)"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer shadow-2xs">
+                    <span>Print / Download</span>
+                    <span>▾</span>
+                </button>
 
-            <button type="button" data-tab="dokumentasi" onclick="gantiTabRuang('dokumentasi')"
-                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'dokumentasi' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
-                Dokumentasi (<?= $totalDokAcara ?>)
-            </button>
+                <div id="menuPrintDownload"
+                     class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-slate-200 shadow-lg py-1.5 z-30">
+                    <button type="button" onclick="pilihAksiExport('pdf')"
+                            class="w-full text-left px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center justify-between cursor-pointer">
+                        <span>Print / Simpan PDF</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">PDF</span>
+                    </button>
+
+                    <button type="button" onclick="pilihAksiExport('excel')"
+                            class="w-full text-left px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center justify-between cursor-pointer">
+                        <span>Download Excel</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">.XLS</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- TAB 1: QR ACARA BEROTASI 5 DETIK & INPUT CEPAT -->
+<!-- BAR SUB-MENU -->
+<div class="bg-white rounded-2xl border border-slate-200/90 px-4 shadow-2xs mb-4">
+    <div class="flex items-center gap-6 overflow-x-auto text-xs">
+        <button type="button" data-tab="scan" onclick="gantiTabRuang('scan')"
+                class="ruang-tab-btn py-3 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'scan' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
+            QR Acara (5 Detik)
+        </button>
+
+        <button type="button" data-tab="manual" onclick="gantiTabRuang('manual')"
+                class="ruang-tab-btn py-3 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'manual' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
+            Absensi Manual
+        </button>
+
+        <button type="button" data-tab="daftar" onclick="gantiTabRuang('daftar')"
+                class="ruang-tab-btn py-3 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'daftar' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
+            Daftar Hadir (<?= $totalHadirAcara ?>)
+        </button>
+
+        <button type="button" data-tab="dokumentasi" onclick="gantiTabRuang('dokumentasi')"
+                class="ruang-tab-btn py-3 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'dokumentasi' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
+            Dokumentasi (<?= $totalDokAcara ?>)
+        </button>
+    </div>
+</div>
+
+<!-- TAB 1: QR ACARA BEROTASI 5 DETIK -->
 <div id="panel-scan" class="ruang-panel anim-ruang-panel <?= $activeTab === 'scan' ? '' : 'hidden' ?>">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div class="lg:col-span-7 space-y-5">
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                    <div class="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900">
-                        <span class="anim-dot-live w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
-                        <span>Rotasi QR Otomatis Tiap <?= QR_ROTATION_SECONDS ?> Detik</span>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:items-stretch">
+        <div class="lg:col-span-7 flex flex-col gap-5">
+            <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex flex-col justify-between">
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900">
+                            <span class="anim-dot-live w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                            <span>Rotasi QR Otomatis Tiap <?= QR_ROTATION_SECONDS ?> Detik</span>
+                        </div>
+                        <span id="badgeCountdownQr"
+                              class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                            Berganti dalam <?= (int) $qrInit['remaining_sec'] ?>d
+                        </span>
                     </div>
-                    <span id="badgeCountdownQr"
-                          class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
-                        Berganti dalam <?= (int) $qrInit['remaining_sec'] ?>d
-                    </span>
+
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        Token QR di sisi kanan diperbarui otomatis setiap <strong><?= QR_ROTATION_SECONDS ?> detik</strong>. Setelah memindai QR yang aktif, peserta mendapat sesi pengisian form kehadiran selama 15 menit.
+                    </p>
                 </div>
 
-                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Satu QR Code berlaku untuk seluruh peserta pada acara ini dan diperbarui setiap <strong><?= QR_ROTATION_SECONDS ?> detik</strong>. Peserta yang tidak hadir tidak tercatat di daftar hadir.
-                </p>
-
-                <div class="mt-3.5 flex flex-wrap items-center gap-2">
+                <div class="mt-4 flex flex-wrap items-center gap-2">
                     <button type="button" onclick="salinLinkQrAcara()"
-                            class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
+                            class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
                         Salin Link Form Aktif
                     </button>
                     <a id="linkBukaFormQr" href="<?= htmlspecialchars($qrInit['payload'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"
-                       class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                       class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs font-bold transition">
                         Buka Form Peserta ↗
                     </a>
                     <span id="statusSalinLink" class="text-xs font-semibold text-emerald-700"></span>
                 </div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
-                <h3 class="text-sm sm:text-base font-extrabold text-slate-900 mb-3">
-                    Input Cepat NIM / ID Peserta (Petugas)
-                </h3>
-
-                <form id="formScanCepat" method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>&tab=scan"
-                      class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                    <input type="hidden" name="act" value="scan_hadir">
-                    <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
-                    <input type="hidden" name="tab" value="scan">
-                    <input type="hidden" id="fieldMetodeScan" name="metode" value="qr_code">
-
-                    <input type="text" id="inputScanCepat" name="kode_scan" required
-                           placeholder="Ketik NIM / ID peserta (cth: 230411001)..."
-                           class="flex-1 px-4 py-2.5 rounded-xl border border-emerald-500 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
-
-                    <button type="submit"
-                            class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer shrink-0">
-                        Absen
-                    </button>
-                </form>
-
-                <div class="mt-3">
-                    <div class="text-[11px] text-slate-400 mb-1.5">Klik cepat NIM:</div>
-                    <div class="flex flex-wrap gap-2">
-                        <?php
-                        $contohKode = [
-                            ['nim' => '230411001', 'nama' => 'Rina Puspita'],
-                            ['nim' => '230411002', 'nama' => 'Ahmad Fauzi'],
-                            ['nim' => '230411003', 'nama' => 'Siti Aisyah'],
-                        ];
-                        foreach ($contohKode as $cp):
-                        ?>
-                            <button type="button"
-                                    onclick="isiCepatNim('<?= htmlspecialchars($cp['nim'], ENT_QUOTES, 'UTF-8') ?>')"
-                                    class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-[11px] font-semibold transition cursor-pointer">
-                                <?= htmlspecialchars($cp['nim'] . ' • ' . $cp['nama'], ENT_QUOTES, 'UTF-8') ?>
-                            </button>
-                        <?php endforeach; ?>
+            <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex-1 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="anim-dot-live w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
+                        <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">
+                            Catatan Layar • Tips Penayangan QR di Lokasi Acara
+                        </h3>
                     </div>
+
+                    <ul class="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-700 font-bold mt-0.5">•</span>
+                            <span>Jaga layar atau proyektor tetap menyala tanpa mode tidur agar peserta di antrean selalu memindai slot QR yang berlaku.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-700 font-bold mt-0.5">•</span>
+                            <span>Arahkan peserta memindai langsung dari layar aktif menggunakan kamera ponsel dan segera kirim form sebelum waktu sesi habis.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-700 font-bold mt-0.5">•</span>
+                            <span>Jika koneksi internet peserta tersendat atau perlu pencatatan langsung oleh panitia, alihkan ke tab <strong>Absensi Manual</strong>.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-emerald-700 font-bold mt-0.5">•</span>
+                            <span>Pantau rekap masuk di tab <strong>Daftar Hadir</strong> dan unggah foto kegiatan di tab <strong>Dokumentasi</strong> (1–5 foto per unggahan).</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>Rekap hadir tersinkron otomatis ke daftar hadir acara.</span>
+                    <span class="font-semibold text-emerald-700">Siap cetak PDF &amp; Excel (.XLS)</span>
                 </div>
             </div>
         </div>
 
-        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs text-center">
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">QR Code Check-In Acara</h3>
-            <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-                Tampilkan QR ini di layar/meja acara. Otomatis berganti setiap <?= QR_ROTATION_SECONDS ?> detik.
-            </p>
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs text-center flex flex-col justify-between">
+            <div>
+                <h3 class="text-base sm:text-lg font-extrabold text-slate-900">QR Code Check-In Acara</h3>
+                <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+                    Tampilkan QR ini di layar/meja acara. Otomatis berganti setiap <?= QR_ROTATION_SECONDS ?> detik.
+                </p>
+            </div>
 
-            <div class="mt-5 inline-flex items-center justify-center p-4 rounded-2xl border border-slate-200 bg-white">
+            <div class="my-4 inline-flex items-center justify-center p-4 rounded-2xl border border-slate-200 bg-white mx-auto">
                 <div id="qrCodeAsliBox"></div>
             </div>
 
-            <div class="mt-3 flex flex-col items-center gap-1.5">
-                <span id="labelKodeQrAktif" class="inline-block px-3 py-1 rounded-lg bg-slate-100 font-mono text-xs font-bold text-slate-700">
-                    <?= htmlspecialchars($qrInit['code_label'], ENT_QUOTES, 'UTF-8') ?>
-                </span>
-                <span id="labelTimerQr" class="text-[11px] font-semibold text-emerald-700">
-                    Perubahan berikutnya: <?= (int) $qrInit['remaining_sec'] ?> detik
-                </span>
-            </div>
+            <div>
+                <div class="flex flex-col items-center gap-1.5">
+                    <span id="labelKodeQrAktif" class="inline-block px-3 py-1 rounded-lg bg-slate-100 font-mono text-xs font-bold text-slate-700">
+                        <?= htmlspecialchars($qrInit['code_label'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                    <span id="labelTimerQr" class="text-[11px] font-semibold text-emerald-700">
+                        Perubahan berikutnya: <?= (int) $qrInit['remaining_sec'] ?> detik
+                    </span>
+                </div>
 
-            <div class="mt-4">
-                <button type="button" onclick="unduhQrAcara()"
-                        class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
-                    <span>↓ Unduh QR Saat Ini</span>
-                </button>
+                <div class="mt-4">
+                    <button type="button" onclick="unduhQrAcara()"
+                            class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                        <span>↓ Unduh QR Saat Ini</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1062,7 +985,7 @@ require_once __DIR__ . '/../header.php';
                     </label>
                     <input type="text" name="nim_id" required
                            placeholder="cth: 230411005"
-                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
                 </div>
 
                 <div>
@@ -1071,7 +994,7 @@ require_once __DIR__ . '/../header.php';
                     </label>
                     <input type="text" name="nama_lengkap" required
                            placeholder="Nama lengkap"
-                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
                 </div>
             </div>
 
@@ -1082,7 +1005,7 @@ require_once __DIR__ . '/../header.php';
                     </label>
                     <input type="text" name="instansi_prodi" required
                            placeholder="cth: Teknik Informatika / Univ. X"
-                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
                 </div>
 
                 <div>
@@ -1091,7 +1014,7 @@ require_once __DIR__ . '/../header.php';
                     </label>
                     <input type="text" name="no_hp"
                            placeholder="08xxxxxxxxxxx"
-                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
                 </div>
             </div>
 
@@ -1120,19 +1043,9 @@ require_once __DIR__ . '/../header.php';
     </div>
 </div>
 
-<!-- TAB 3: DAFTAR HADIR (AKSI HANYA HAPUS) -->
+<!-- TAB 3: DAFTAR HADIR -->
 <div id="panel-daftar" class="ruang-panel anim-ruang-panel <?= $activeTab === 'daftar' ? '' : 'hidden' ?>">
-    <div id="areaCetakPdf" class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
-        <div id="kopCetakDaftarHadir" class="mb-4 pb-3 border-b border-slate-300">
-            <h2 style="font-size:16px;font-weight:800;margin:0;color:#064e3b;">DAFTAR HADIR ACARA — HADIRA UNWAHAS</h2>
-            <p style="font-size:12px;margin:4px 0 0;color:#1e293b;">
-                <strong><?= htmlspecialchars($judulAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($kodeAcaraBadge, ENT_QUOTES, 'UTF-8') ?>)
-            </p>
-            <p style="font-size:11px;margin:2px 0 0;color:#475569;">
-                Tanggal: <?= htmlspecialchars($tanggalAcaraStr, ENT_QUOTES, 'UTF-8') ?> • Lokasi: <?= htmlspecialchars($lokasiAcaraStr, ENT_QUOTES, 'UTF-8') ?> • Total Hadir: <?= $totalHadirAcara ?>
-            </p>
-        </div>
-
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
                 <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Hadir</h3>
@@ -1143,7 +1056,7 @@ require_once __DIR__ . '/../header.php';
 
             <input type="text" id="cariDaftarHadirTabel"
                    placeholder="Cari nama, NIM/ID, instansi/prodi..."
-                   class="w-full sm:w-64 px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                   class="w-full sm:w-64 px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
         </div>
 
         <div class="overflow-x-auto">
@@ -1157,13 +1070,12 @@ require_once __DIR__ . '/../header.php';
                         <th class="py-3 px-3">METODE</th>
                         <th class="py-3 px-3">WAKTU</th>
                         <th class="py-3 px-3">TANDA TANGAN</th>
-                        <th class="py-3 px-3 text-right no-print-col">AKSI</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <?php if (empty($daftarHadir)): ?>
                         <tr>
-                            <td colspan="8" class="py-10 px-4 text-center text-xs sm:text-sm text-slate-400">
+                            <td colspan="7" class="py-10 px-4 text-center text-xs sm:text-sm text-slate-400">
                                 Belum ada catatan kehadiran pada acara ini.
                             </td>
                         </tr>
@@ -1172,6 +1084,7 @@ require_once __DIR__ . '/../header.php';
                             <?php
                             $relTtd = (string) ($dh['ttd_path'] ?? '');
                             $ttdUrl = ($relTtd !== '' && str_starts_with($relTtd, 'uploads/ttd/')) ? baseUrl($relTtd) : '';
+                            $hasTtd = ($ttdUrl !== '');
                             ?>
                             <tr class="dh-row hover:bg-emerald-50/40 transition">
                                 <td class="py-3 px-3 text-slate-500"><?= $idxH + 1 ?></td>
@@ -1186,29 +1099,16 @@ require_once __DIR__ . '/../header.php';
                                 <td class="py-3 px-3 text-xs text-slate-500 whitespace-nowrap">
                                     <?= !empty($dh['waktu_checkin']) ? date('d M Y H:i', strtotime($dh['waktu_checkin'])) : '-' ?>
                                 </td>
-                                <td class="py-3 px-3 text-xs whitespace-nowrap">
-                                    <?php if ($ttdUrl !== ''): ?>
+                                <td class="py-3 px-3 text-xs whitespace-nowrap" data-has-ttd="<?= $hasTtd ? '1' : '0' ?>">
+                                    <?php if ($hasTtd): ?>
                                         <button type="button"
                                                 onclick="lihatTandaTanganModal('<?= htmlspecialchars($ttdUrl, ENT_QUOTES, 'UTF-8') ?>', '<?= htmlspecialchars($dh['nama_peserta'], ENT_QUOTES, 'UTF-8') ?>')"
-                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
+                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 font-semibold cursor-pointer">
                                             Lihat TTD
                                         </button>
                                     <?php else: ?>
                                         <span class="text-slate-400">-</span>
                                     <?php endif; ?>
-                                </td>
-                                <td class="py-3 px-3 text-right whitespace-nowrap no-print-col">
-                                    <form method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>&tab=daftar" class="inline"
-                                          onsubmit="return confirm('Hapus catatan kehadiran ini?');">
-                                        <input type="hidden" name="act" value="hapus_kehadiran">
-                                        <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
-                                        <input type="hidden" name="tab" value="daftar">
-                                        <input type="hidden" name="absensi_id" value="<?= (int) $dh['absensi_id'] ?>">
-                                        <button type="submit"
-                                                class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
-                                            Hapus
-                                        </button>
-                                    </form>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -1258,7 +1158,7 @@ require_once __DIR__ . '/../header.php';
 
                 <div id="wrapBtnKirimDokumentasi" class="hidden mt-4">
                     <button type="submit"
-                            class="px-5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer">
+                            class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer">
                         Simpan Dokumentasi
                     </button>
                 </div>
@@ -1309,6 +1209,9 @@ require_once __DIR__ . '/../header.php';
         </div>
     </div>
 </div>
+
+<!-- WADAH KHUSUS CETAK PDF (DIINJEKSI KE BODY SAAT PRINT) -->
+<div id="wadahCetakKhusus"></div>
 
 <!-- MODAL LIHAT TANDA TANGAN DIGITAL -->
 <div id="modalLihatTtd"
@@ -1387,7 +1290,7 @@ function gantiTabRuang(tab) {
     document.querySelectorAll('.ruang-tab-btn').forEach(btn => {
         const isCurrent = btn.getAttribute('data-tab') === target;
         btn.classList.toggle('border-emerald-700', isCurrent);
-        btn.classList.toggle('text-emerald-900', isCurrent);
+        btn.classList.toggle('text-emerald-800', isCurrent);
         btn.classList.toggle('border-transparent', !isCurrent);
         btn.classList.toggle('text-slate-600', !isCurrent);
     });
@@ -1488,14 +1391,6 @@ async function salinLinkQrAcara() {
     }
 }
 
-function isiCepatNim(nim) {
-    const inp = document.getElementById('inputScanCepat');
-    if (inp) {
-        inp.value = nim;
-        inp.focus();
-    }
-}
-
 function unduhQrAcara() {
     const box = document.getElementById('qrCodeAsliBox');
     if (!box) return;
@@ -1525,7 +1420,7 @@ function ambilDataTabelDaftarHadir() {
         if (tr.style.display === 'none') return;
         const tds = tr.querySelectorAll('td');
         if (tds.length < 7) return;
-        const hasTtd = tds[6].querySelector('button') !== null;
+        const hasTtd = tds[6].getAttribute('data-has-ttd') === '1';
         list.push({
             no: index + 1,
             nimId: tds[1].textContent.trim(),
@@ -1547,15 +1442,107 @@ function escHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-// Masuk ke halaman print browser agar pengguna bisa pilih Print atau Simpan PDF
+function bersihkanWadahCetak() {
+    document.body.classList.remove('sedang-mencetak-daftar');
+    const wadah = document.getElementById('wadahCetakKhusus');
+    if (wadah) {
+        wadah.innerHTML = '';
+        if (wadah.parentElement !== document.body) {
+            document.body.appendChild(wadah);
+        }
+    }
+}
+
 function bukaHalamanPrintPdf() {
     gantiTabRuang('daftar');
+
+    const rows = ambilDataTabelDaftarHadir();
+    const wadah = document.getElementById('wadahCetakKhusus');
+    if (!wadah) {
+        window.print();
+        return;
+    }
+
+    if (wadah.parentElement !== document.body) {
+        document.body.appendChild(wadah);
+    }
+
+    const barisHtml = rows.length > 0
+        ? rows.map(r => `
+            <tr>
+                <td class="cetak-center cetak-nowrap">${r.no}</td>
+                <td class="cetak-nowrap">${escHtml(r.nimId)}</td>
+                <td><strong>${escHtml(r.nama)}</strong></td>
+                <td>${escHtml(r.instansi)}</td>
+                <td class="cetak-center cetak-nowrap">${escHtml(r.metode)}</td>
+                <td class="cetak-nowrap">${escHtml(r.waktu)}</td>
+                <td class="cetak-center cetak-nowrap">${escHtml(r.ttd)}</td>
+            </tr>
+        `).join('')
+        : `
+            <tr>
+                <td colspan="7" class="cetak-center" style="padding:14px;color:#64748b;">
+                    Belum ada catatan kehadiran pada acara ini.
+                </td>
+            </tr>
+        `;
+
+    const waktuCetak = new Date().toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+
+    wadah.innerHTML = `
+        <div class="cetak-kop">
+            <div class="cetak-brand">DAFTAR HADIR PESERTA — HADIRACARA UNWAHAS</div>
+            <div class="cetak-judul">${escHtml(META_ACARA_EXPORT.judul)} (${escHtml(META_ACARA_EXPORT.kode)})</div>
+            <div class="cetak-meta">
+                <strong>Tanggal:</strong> ${escHtml(META_ACARA_EXPORT.tanggal)} &nbsp;•&nbsp;
+                <strong>Lokasi:</strong> ${escHtml(META_ACARA_EXPORT.lokasi)} &nbsp;•&nbsp;
+                <strong>Total Hadir:</strong> ${rows.length} peserta
+            </div>
+        </div>
+
+        <table class="cetak-tabel">
+            <thead>
+                <tr>
+                    <th class="cetak-center cetak-nowrap" style="width:45px;">NO</th>
+                    <th class="cetak-nowrap" style="width:135px;">NIM / ID</th>
+                    <th>NAMA LENGKAP</th>
+                    <th>INSTANSI / PRODI</th>
+                    <th class="cetak-center cetak-nowrap" style="width:95px;">METODE</th>
+                    <th class="cetak-nowrap" style="width:130px;">WAKTU CHECK-IN</th>
+                    <th class="cetak-center cetak-nowrap" style="width:95px;">TANDA TANGAN</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${barisHtml}
+            </tbody>
+        </table>
+
+        <div class="cetak-footer">
+            <span>Sistem Manajemen Acara &amp; Absensi Digital — HadirAcara UNWAHAS</span>
+            <span>Dicetak: ${escHtml(waktuCetak)}</span>
+        </div>
+    `;
+
+    document.body.classList.add('sedang-mencetak-daftar');
+
+    const selesaiCetak = () => {
+        bersihkanWadahCetak();
+        window.removeEventListener('afterprint', selesaiCetak);
+    };
+    window.addEventListener('afterprint', selesaiCetak);
+
     setTimeout(() => {
         window.print();
+        setTimeout(bersihkanWadahCetak, 1200);
     }, 120);
 }
 
-// Download Excel (.XLS) ber-style via data URI HTML table (tidak diblokir browser)
 function downloadExcelBerstyle() {
     const dataRows = ambilDataTabelDaftarHadir();
     const fileName = 'daftar-hadir-<?= htmlspecialchars(strtolower($kodeAcaraBadge), ENT_QUOTES, 'UTF-8') ?>.xls';
@@ -1592,8 +1579,8 @@ function downloadExcelBerstyle() {
     <body style="font-family:Calibri,Arial,sans-serif;">
         <table style="border-collapse:collapse;width:100%;">
             <tr>
-                <td colspan="7" style="font-size:15pt;font-weight:bold;color:#064e3b;padding:4px 0;">
-                    REKAP DAFTAR HADIR — HADIRA UNWAHAS
+                <td colspan="7" style="font-size:15pt;font-weight:bold;color:#047857;padding:4px 0;">
+                    REKAP DAFTAR HADIR — HADIRACARA UNWAHAS
                 </td>
             </tr>
             <tr>

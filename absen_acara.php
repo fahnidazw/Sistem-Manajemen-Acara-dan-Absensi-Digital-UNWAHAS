@@ -271,6 +271,12 @@ if ($acara !== null) {
         } elseif ($nimId === '' || $namaLengkap === '' || $instansiProdi === '') {
             $formDiizinkan = true;
             $errorMsg = 'NIM / ID Peserta, Nama Lengkap, dan Program Studi / Instansi wajib diisi.';
+        } elseif (!preg_match('/^[0-9]+$/', $nimId)) {
+            $formDiizinkan = true;
+            $errorMsg = 'NIM / ID Peserta harus berupa angka saja (tidak boleh huruf, spasi, atau simbol).';
+        } elseif ($noHp !== '' && !preg_match('/^[0-9]+$/', $noHp)) {
+            $formDiizinkan = true;
+            $errorMsg = 'No. HP / WhatsApp harus berupa angka saja (tidak boleh huruf, spasi, atau simbol).';
         } elseif (!absenTableExists($koneksi, 'absensi')) {
             $formDiizinkan = true;
             $errorMsg = 'Tabel absensi belum tersedia di database.';
@@ -384,45 +390,42 @@ $tanggalAcara   = !empty($acara['tanggal_mulai']) ? date('d M Y', strtotime($aca
     <div class="h-1.5 w-full bg-gradient-to-r from-emerald-600 via-teal-500 to-lime-400"></div>
 
     <div class="p-5 sm:p-7">
-        <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
-            <div class="flex items-center gap-3 min-w-0">
-                <img src="<?= $logoUnwahasUrl ?>" alt="Logo UNWAHAS" class="w-11 h-11 object-contain shrink-0">
-                <div class="min-w-0">
-                    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+        <div class="flex items-start gap-3 pb-4 border-b border-slate-100">
+            <img src="<?= $logoUnwahasUrl ?>" alt="Logo UNWAHAS" class="w-11 h-11 object-contain shrink-0 mt-0.5">
+            <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                         Hadira • Daftar Hadir Acara
-                    </div>
-                    <h1 class="text-base sm:text-lg font-extrabold text-slate-900 truncate">
-                        <?= htmlspecialchars($judulAcara, ENT_QUOTES, 'UTF-8') ?>
-                    </h1>
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-800 shrink-0">
+                        <?= htmlspecialchars($tanggalAcara, ENT_QUOTES, 'UTF-8') ?>
+                    </span>
                 </div>
+                <h1 class="mt-1 text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">
+                    <?= htmlspecialchars($judulAcara, ENT_QUOTES, 'UTF-8') ?>
+                </h1>
             </div>
-            <span class="text-[11px] font-semibold text-slate-500 shrink-0">
-                <?= htmlspecialchars($tanggalAcara, ENT_QUOTES, 'UTF-8') ?>
-            </span>
         </div>
 
         <div class="mt-2.5 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-            <span>Lokasi: <strong class="text-slate-700"><?= htmlspecialchars($lokasiAcara, ENT_QUOTES, 'UTF-8') ?></strong></span>
+            <span class="break-words">Lokasi: <strong class="text-slate-700"><?= htmlspecialchars($lokasiAcara, ENT_QUOTES, 'UTF-8') ?></strong></span>
             <span>Terbuka untuk UNWAHAS & Tamu Luar</span>
         </div>
 
         <?php if ($berhasilAbs): ?>
-            <div class="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 text-center">
+            <div class="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 sm:p-6 text-center">
                 <div class="w-12 h-12 rounded-2xl bg-emerald-700 text-white font-extrabold text-xl flex items-center justify-center mx-auto mb-3">
                     ✓
                 </div>
                 <h2 class="text-base sm:text-lg font-extrabold text-emerald-950">
-                    Kehadiran Berhasil Dicatat
+                    Terima Kasih Sudah Mengisi Daftar Hadir
                 </h2>
-                <p class="text-xs sm:text-sm text-emerald-800 mt-1">
-                    Terima kasih, <strong><?= htmlspecialchars($namaLengkap, ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($nimId, ENT_QUOTES, 'UTF-8') ?>) sudah terdaftar hadir pada acara ini.
+                <p class="text-xs sm:text-sm text-emerald-800 mt-1.5 leading-relaxed break-words">
+                    <strong><?= htmlspecialchars($namaLengkap, ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($nimId, ENT_QUOTES, 'UTF-8') ?>) telah tercatat hadir pada acara ini. Silakan simpan HP Anda dan nikmati rangkaian acara.
                 </p>
-                <div class="mt-4">
-                    <a href="<?= htmlspecialchars(baseUrl('index.php'), ENT_QUOTES, 'UTF-8') ?>"
-                       class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition">
-                        Kembali ke Beranda Hadira
-                    </a>
-                </div>
+                <p id="infoTutupHalaman" class="hidden mt-2.5 text-[11px] text-emerald-700 font-medium">
+                    Halaman ini dapat ditutup langsung dari browser atau aplikasi pemindai QR Anda.
+                </p>
             </div>
 
         <?php elseif (!$formDiizinkan): ?>
@@ -453,7 +456,7 @@ $tanggalAcara   = !empty($acara['tanggal_mulai']) ? date('d M Y', strtotime($aca
                     <label class="block text-xs font-bold text-slate-800 mb-1.5">
                         Status / Asal Peserta <span class="text-rose-600">*</span>
                     </label>
-                    <div class="grid grid-cols-2 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer">
                             <input type="radio" name="asal_peserta" value="unwahas" <?= $asalPeserta === 'unwahas' ? 'checked' : '' ?>
                                    class="text-emerald-700 focus:ring-emerald-600">
@@ -473,9 +476,12 @@ $tanggalAcara   = !empty($acara['tanggal_mulai']) ? date('d M Y', strtotime($aca
                             NIM / ID Peserta <span class="text-rose-600">*</span>
                         </label>
                         <input type="text" name="nim_id" required
+                               inputmode="numeric" pattern="[0-9]+"
+                               title="NIM / ID Peserta harus berupa angka saja"
                                value="<?= htmlspecialchars($nimId, ENT_QUOTES, 'UTF-8') ?>"
-                               placeholder="cth: 230411005 atau ID tamu"
+                               placeholder="cth: 230411005 (angka saja)"
                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <p class="mt-1 text-[11px] text-slate-400">Hanya angka (0-9).</p>
                     </div>
 
                     <div>
@@ -505,9 +511,12 @@ $tanggalAcara   = !empty($acara['tanggal_mulai']) ? date('d M Y', strtotime($aca
                             No. HP / WhatsApp
                         </label>
                         <input type="text" name="no_hp"
+                               inputmode="numeric" pattern="[0-9]+"
+                               title="No. HP / WhatsApp harus berupa angka saja"
                                value="<?= htmlspecialchars($noHp, ENT_QUOTES, 'UTF-8') ?>"
-                               placeholder="08xxxxxxxxxx"
+                               placeholder="08xxxxxxxxxx (angka saja)"
                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <p class="mt-1 text-[11px] text-slate-400">Opsional • hanya angka (0-9).</p>
                     </div>
                 </div>
 
@@ -534,6 +543,14 @@ $tanggalAcara   = !empty($acara['tanggal_mulai']) ? date('d M Y', strtotime($aca
 </div>
 
 <script>
+window.tutupHalamanAbsen = function () {
+    window.close();
+    const info = document.getElementById('infoTutupHalaman');
+    if (info) {
+        info.classList.remove('hidden');
+    }
+};
+
 (function initTtdPeserta() {
     const canvas = document.getElementById('canvasTtdPeserta');
     if (!canvas) return;
