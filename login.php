@@ -16,60 +16,143 @@ $messages = [
 $errorKey  = $_GET['error'] ?? '';
 $errorMsg  = $messages[$errorKey] ?? '';
 $loggedOut = isset($_GET['logout']);
+
+$logoUnwahasUrl = htmlspecialchars(baseUrl('asset/img/Unwahas.png'), ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login — HadirAcara UNWAHAS</title>
+    <title>Login — Hadira UNWAHAS</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        @keyframes floatSlow {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-9px); }
+        @view-transition {
+            navigation: auto;
+        }
+        ::view-transition-old(root),
+        ::view-transition-new(root) {
+            animation-duration: 0.45s;
+            animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes levitateLogo {
+            0%, 100% {
+                transform: translate3d(0px, 0px, 0px) rotate(-0.8deg);
+            }
+            50% {
+                transform: translate3d(0px, -11px, 0px) rotate(1deg);
+            }
+        }
+        @keyframes rayGlowPulse {
+            0%, 100% {
+                transform: scale(0.92);
+                opacity: 0.72;
+            }
+            50% {
+                transform: scale(1.1);
+                opacity: 1;
+            }
+        }
+        @keyframes groundShadow {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 0.26;
+            }
+            50% {
+                transform: scale(0.84);
+                opacity: 0.14;
+            }
         }
         @keyframes fadeSlideUp {
             from {
                 opacity: 0;
-                transform: translateY(16px) scale(0.99);
+                transform: translateX(18px) translateY(6px);
             }
             to {
                 opacity: 1;
-                transform: translateY(0) scale(1);
+                transform: translateX(0) translateY(0);
             }
         }
         @keyframes popIn {
             from {
                 opacity: 0;
-                transform: scale(0.9) translateY(10px);
+                transform: scale(0.92) translateY(8px);
             }
             to {
                 opacity: 1;
                 transform: scale(1) translateY(0);
             }
         }
-        .anim-float {
-            animation: floatSlow 5.5s ease-in-out infinite;
+
+        .anim-levitate {
+            animation: levitateLogo 4.8s ease-in-out infinite;
+            will-change: transform;
+        }
+        .anim-ray-glow {
+            animation: rayGlowPulse 4.4s ease-in-out infinite;
+            will-change: transform, opacity;
+        }
+        .anim-shadow {
+            animation: groundShadow 4.8s ease-in-out infinite;
+            will-change: transform, opacity;
+        }
+        .sinar-logo-bg {
+            background:
+                radial-gradient(circle at 50% 48%, rgba(16, 185, 129, 0.42) 0%, rgba(250, 204, 21, 0.24) 38%, rgba(52, 211, 153, 0.12) 58%, transparent 74%);
+            filter: blur(18px);
+        }
+        .logo-hd {
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+            filter:
+                drop-shadow(0 0 18px rgba(16, 185, 129, 0.45))
+                drop-shadow(0 0 34px rgba(234, 179, 8, 0.25))
+                drop-shadow(0 14px 22px rgba(15, 23, 42, 0.16));
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .login-enter {
-            animation: fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
         .modal-pop {
-            animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+            animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        .incoming-glide {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            pointer-events: none;
+            background: linear-gradient(135deg, #047857 0%, #065f46 60%, #115e59 100%);
+            transform: translateX(0%);
+            transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .incoming-glide.done {
+            transform: translateX(-100%);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .anim-levitate, .anim-ray-glow, .anim-shadow, .login-enter, .modal-pop, .incoming-glide {
+                animation: none !important;
+                transition: none !important;
+            }
         }
     </style>
 </head>
-<body class="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50/50 to-slate-100 text-slate-800 flex items-center justify-center p-3 sm:p-6">
+<body class="min-h-screen bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/80 text-slate-800 flex items-center justify-center p-3 sm:p-6">
+
+<?php if (isset($_GET['glide'])): ?>
+    <div id="incomingGlide" class="incoming-glide" aria-hidden="true"></div>
+<?php endif; ?>
 
 <!-- Pop-up / Modal Notifikasi -->
 <?php if ($errorMsg !== '' || $loggedOut): ?>
     <?php
-        $isError = $errorMsg !== '';
+        $isError    = $errorMsg !== '';
         $popupTitle = $isError ? 'Login Gagal' : 'Berhasil Keluar';
         $popupText  = $isError ? $errorMsg : 'Anda telah keluar dari sistem dengan aman.';
     ?>
-    <div id="statusModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm transition-opacity duration-200">
+    <div id="statusModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs transition-opacity duration-200">
         <div class="modal-pop w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 sm:p-7 text-center relative">
             <button type="button" onclick="closeModal()" aria-label="Tutup"
                     class="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition cursor-pointer">
@@ -105,46 +188,45 @@ $loggedOut = isset($_GET['logout']);
     </div>
 <?php endif; ?>
 
-<div class="login-enter w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-emerald-100/90 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+<div class="login-enter w-full max-w-5xl bg-white rounded-3xl shadow-[0_22px_60px_-15px_rgba(15,23,42,0.12)] border border-emerald-100 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
 
-    <!-- Bagian Kiri: Visual & Identitas Kampus -->
-    <div class="relative lg:col-span-6 bg-gradient-to-br from-emerald-800 via-emerald-900 to-teal-950 text-white p-7 sm:p-10 flex flex-col justify-between overflow-hidden">
-        <div class="pointer-events-none absolute -top-14 -right-14 w-48 h-48 rounded-full bg-emerald-400/15 blur-xl"></div>
-        <div class="pointer-events-none absolute -bottom-16 -left-12 w-56 h-56 rounded-full bg-teal-300/10 blur-xl"></div>
-
+    <!-- Bagian Kiri: Identitas Kampus & Logo UNWAHAS -->
+    <div id="logoStage" class="relative lg:col-span-6 bg-gradient-to-b from-emerald-50/90 via-white to-emerald-50/70 border-b lg:border-b-0 lg:border-r border-emerald-100 p-7 sm:p-10 flex flex-col justify-between overflow-hidden">
         <div class="relative z-10 flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3 py-1 rounded-full text-emerald-100">
-                <span class="w-2 h-2 rounded-full bg-lime-300"></span>
-                UNWAHAS
+            <span class="inline-flex items-center gap-2 text-xs font-bold bg-white border border-emerald-200/80 px-3.5 py-1.5 rounded-full text-emerald-800 shadow-2xs">
+                <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                Universitas Wahid Hasyim
             </span>
             <a href="<?= htmlspecialchars(baseUrl('index.php'), ENT_QUOTES, 'UTF-8') ?>"
-               class="text-xs font-semibold text-emerald-200 hover:text-white transition">
-                ← Kembali ke Beranda
+               class="text-xs font-semibold text-emerald-800 hover:text-emerald-950 bg-white/80 hover:bg-white border border-emerald-200/60 px-3 py-1.5 rounded-full transition">
+                ← Beranda
             </a>
         </div>
 
-        <div class="relative z-10 my-6 flex flex-col items-center text-center">
-            <div class="w-full max-w-xs anim-float">
-                <svg viewBox="0 0 360 220" class="w-full h-auto drop-shadow-md" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="180" cy="112" r="82" fill="#10b981" opacity="0.18"/>
-                    <rect x="85" y="42" width="190" height="136" rx="18" fill="#ffffff" fill-opacity="0.1" stroke="#6ee7b7" stroke-opacity="0.45" stroke-width="1.5"/>
-                    <circle cx="180" cy="88" r="22" fill="#34d399" fill-opacity="0.28" stroke="#a7f3d0" stroke-width="2"/>
-                    <circle cx="180" cy="83" r="7" fill="#ecfdf5"/>
-                    <path d="M167 100 C169 92, 191 92, 193 100" stroke="#ecfdf5" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-                    <rect x="115" y="124" width="130" height="10" rx="5" fill="#a7f3d0" opacity="0.65"/>
-                    <rect x="135" y="142" width="90" height="8" rx="4" fill="#6ee7b7" opacity="0.4"/>
-                </svg>
+        <div class="relative z-10 my-7 flex flex-col items-center text-center">
+            <div class="relative flex flex-col items-center justify-center">
+                <div class="pointer-events-none absolute -inset-8 sinar-logo-bg anim-ray-glow"></div>
+
+                <div class="anim-levitate relative z-10">
+                    <img id="unwahasLogoImg"
+                         src="<?= $logoUnwahasUrl ?>"
+                         alt="Logo Universitas Wahid Hasyim"
+                         class="logo-hd w-40 h-40 sm:w-48 sm:h-48 object-contain select-none">
+                </div>
+
+                <div class="anim-shadow mt-3 w-28 sm:w-32 h-3.5 rounded-full bg-emerald-950 blur-xs"></div>
             </div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mt-2">
-                HADIRACARA
+
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-4">
+                HADIRA
             </h1>
-            <p class="text-xs sm:text-sm text-emerald-200 mt-1.5 max-w-sm leading-relaxed">
-                Masuk sesuai peran Anda (Admin, Petugas, atau Peserta) untuk mengakses layanan kegiatan Universitas Wahid Hasyim.
+            <p class="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-sm leading-relaxed">
+                Aplikasi daftar hadir acara untuk kegiatan civitas akademika Universitas Wahid Hasyim.
             </p>
         </div>
 
-        <div class="relative z-10 text-xs text-emerald-200/80 border-t border-white/10 pt-3.5 flex items-center justify-between">
-            <span>Keamanan sesi terenkripsi</span>
+        <div class="relative z-10 text-xs text-slate-500 border-t border-emerald-200/70 pt-3.5 flex items-center justify-between">
+            <span>Hadira (Hadir Acara) • UNWAHAS</span>
             <span>WIB (Asia/Jakarta)</span>
         </div>
     </div>
@@ -152,10 +234,10 @@ $loggedOut = isset($_GET['logout']);
     <!-- Bagian Kanan: Form Login -->
     <div class="lg:col-span-6 p-7 sm:p-11 flex flex-col justify-center bg-white">
         <div class="mb-6">
-            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Autentikasi Sistem</span>
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Masuk ke Akun</h2>
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Masuk Sistem</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Selamat Datang Kembali</h2>
             <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                Gunakan email atau NIM/NIK yang sudah terdaftar.
+                Masukkan email atau NIM/NIK serta password akun Anda.
             </p>
         </div>
 
@@ -180,12 +262,10 @@ $loggedOut = isset($_GET['logout']);
                     <button type="button" onclick="togglePassword()" id="togglePassBtn"
                             aria-label="Tampilkan password"
                             class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-emerald-700 transition cursor-pointer">
-                        <!-- Ikon Mata Terbuka (default) -->
                         <svg id="eyeOpen" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                         </svg>
-                        <!-- Ikon Mata Dicoret (tersembunyi) -->
                         <svg id="eyeClosed" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/>
                         </svg>
@@ -193,7 +273,6 @@ $loggedOut = isset($_GET['logout']);
                 </div>
             </div>
 
-            <!-- Ingat Saya -->
             <div class="flex items-center justify-between pt-0.5">
                 <label class="inline-flex items-center gap-2 cursor-pointer select-none">
                     <input type="checkbox" name="remember" id="remember" value="1"
@@ -211,6 +290,17 @@ $loggedOut = isset($_GET['logout']);
 </div>
 
 <script>
+(function initIncomingGlide() {
+    const glide = document.getElementById('incomingGlide');
+    if (!glide) return;
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            glide.classList.add('done');
+            setTimeout(() => glide.remove(), 550);
+        });
+    });
+})();
+
 function togglePassword() {
     const input = document.getElementById('password');
     const eyeOpen = document.getElementById('eyeOpen');
@@ -232,7 +322,6 @@ function closeModal() {
     setTimeout(() => modal.remove(), 200);
 }
 
-// Tutup modal saat klik area luar atau tekan Escape
 const modalEl = document.getElementById('statusModal');
 if (modalEl) {
     modalEl.addEventListener('click', (e) => {
@@ -242,6 +331,24 @@ if (modalEl) {
         if (e.key === 'Escape') closeModal();
     });
 }
+
+(function initLogoTilt() {
+    const stage = document.getElementById('logoStage');
+    const logoImg = document.getElementById('unwahasLogoImg');
+    if (!stage || !logoImg) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    stage.addEventListener('mousemove', (e) => {
+        const rect = stage.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        logoImg.style.transform = `perspective(700px) rotateX(${(-ny * 7).toFixed(2)}deg) rotateY(${(nx * 7).toFixed(2)}deg) scale(1.025)`;
+    });
+
+    stage.addEventListener('mouseleave', () => {
+        logoImg.style.transform = '';
+    });
+})();
 </script>
 </body>
 </html>
