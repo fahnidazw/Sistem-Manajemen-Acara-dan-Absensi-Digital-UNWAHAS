@@ -7,7 +7,7 @@ require_once __DIR__ . '/../auth_helper.php';
 requireRole(['admin']);
 
 $pageTitle = 'Log Aktivitas';
-$activeNav = 'log';
+$activeNav = 'log_aktivitas';
 $subLabel  = 'Riwayat aktivitas pengguna, check-in absensi, manajemen acara, dan perubahan data sistem';
 
 $qSearch = trim((string) ($_GET['q'] ?? ''));

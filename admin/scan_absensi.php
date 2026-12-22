@@ -7,7 +7,7 @@ require_once __DIR__ . '/../auth_helper.php';
 requireRole(['admin']);
 
 $pageTitle = 'Daftar Hadir';
-$activeNav = 'scan_absensi';
+$activeNav = 'scan';
 $subLabel  = 'Pilih card acara untuk masuk ke ruang scan, absensi manual, daftar hadir, dan dokumentasi';
 
 function tableExistsScan(mysqli $koneksi, string $table): bool
