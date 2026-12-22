@@ -1,27 +1,23 @@
 <?php
+ini_set('display_errors', '1');
+error_reporting(E_ALL);
+
 require_once __DIR__ . '/../koneksi.php';
 require_once __DIR__ . '/../auth_helper.php';
 requireRole(['admin']);
 
-$pageTitle = 'Manajemen Acara & Sesi Absensi';
-$activeNav = 'acara';
-$subLabel  = 'Kelola kegiatan UNWAHAS, status acara, dan sesi check-in peserta';
+$operatorId = (int) ($_SESSION['user_id'] ?? 0);
+$pageTitle  = 'Kelola Acara';
+$activeNav  = 'acara';
+$subLabel   = 'Buat, ubah, dan kelola acara UNWAHAS (pengisian sesi bersifat opsional)';
 
-$adminId = (int) ($_SESSION['user_id'] ?? 0);
-$flash   = null;
-
-$allowedStatus = [
-    'draft',
-    'pendaftaran_dibuka',
-    'pendaftaran_ditutup',
-    'sedang_berlangsung',
-    'selesai',
-    'dibatalkan',
-];
+$flash    = null;
+$editData = null;
+$editSesi = [];
 
 function catatLogAcara(mysqli $koneksi, int $userId, string $aksi, string $deskripsi): void
 {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+    $ip   = $_SERVER['REMOTE_ADDR'] ?? null;
     $stmt = mysqli_prepare(
         $koneksi,
         "INSERT INTO log_aktivitas (user_id, aksi, deskripsi, ip_address) VALUES (?, ?, ?, ?)"
@@ -33,732 +29,600 @@ function catatLogAcara(mysqli $koneksi, int $userId, string $aksi, string $deskr
     }
 }
 
-function normalizeDatetimeLocal(?string $val): ?string
+function normalisasiDatetime(?string $val, string $fallback): string
 {
-    $val = trim((string) $val);
-    if ($val === '') {
-        return null;
+    $raw = trim((string) $val);
+    if ($raw === '') {
+        return $fallback;
     }
-    $clean = str_replace('T', ' ', $val);
-    if (strlen($clean) === 16) {
-        $clean .= ':00';
+    $raw = str_replace('T', ' ', $raw);
+    if (strlen($raw) === 16) {
+        $raw .= ':00';
     }
-    $ts = strtotime($clean);
-    return $ts ? date('Y-m-d H:i:s', $ts) : null;
+    $ts = strtotime($raw);
+    return $ts ? date('Y-m-d H:i:s', $ts) : $fallback;
 }
 
-if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="daftar_acara_unwahas_' . date('Ymd_His') . '.csv"');
-    $out = fopen('php://output', 'w');
-    fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-    fputcsv($out, ['ID', 'Judul Acara', 'Fakultas', 'Lokasi', 'Tanggal Mulai', 'Tanggal Selesai', 'Kuota', 'Terdaftar', 'Status']);
+function simpanSesiOpsional(mysqli $koneksi, int $acaraId, array $sesiNames, array $sesiBukanya, array $sesiTutupnya, string $tglMulai, string $tglSelesai): int
+{
+    $tersimpan = 0;
+    $maxLen    = max(count($sesiNames), count($sesiBukanya), count($sesiTutupnya));
 
-    $sqlCsv = "
-        SELECT a.id, a.judul, a.fakultas, a.lokasi, a.tanggal_mulai, a.tanggal_selesai, a.kuota, a.status,
-               COUNT(DISTINCT p.id) AS jml_terdaftar
-        FROM acara a
-        LEFT JOIN pendaftaran p ON p.acara_id = a.id AND p.status_pendaftaran = 'terdaftar'
-        GROUP BY a.id
-        ORDER BY a.tanggal_mulai DESC
-    ";
-    if ($resCsv = mysqli_query($koneksi, $sqlCsv)) {
-        while ($c = mysqli_fetch_assoc($resCsv)) {
-            fputcsv($out, [
-                $c['id'],
-                $c['judul'],
-                $c['fakultas'] ?: 'Universitas',
-                $c['lokasi'],
-                $c['tanggal_mulai'],
-                $c['tanggal_selesai'] ?: '-',
-                $c['kuota'],
-                $c['jml_terdaftar'],
-                $c['status'],
-            ]);
+    for ($i = 0; $i < $maxLen; $i++) {
+        $namaSesi = trim((string) ($sesiNames[$i] ?? ''));
+        $rawBuka  = trim((string) ($sesiBukanya[$i] ?? ''));
+        $rawTutup = trim((string) ($sesiTutupnya[$i] ?? ''));
+
+        // Lewati baris sesi yang benar-benar kosong (karena sesi opsional)
+        if ($namaSesi === '' && $rawBuka === '' && $rawTutup === '') {
+            continue;
+        }
+
+        if ($namaSesi === '') {
+            $namaSesi = 'Sesi ' . ($tersimpan + 1);
+        }
+
+        $wBuka  = normalisasiDatetime($rawBuka, $tglMulai);
+        $wTutup = normalisasiDatetime($rawTutup, $tglSelesai);
+        $isOpen = 1;
+
+        $stmtS = mysqli_prepare(
+            $koneksi,
+            "INSERT INTO sesi_absensi (acara_id, nama_sesi, waktu_buka, waktu_tutup, is_open) VALUES (?, ?, ?, ?, ?)"
+        );
+        if ($stmtS) {
+            mysqli_stmt_bind_param($stmtS, 'isssi', $acaraId, $namaSesi, $wBuka, $wTutup, $isOpen);
+            if (mysqli_stmt_execute($stmtS)) {
+                $tersimpan++;
+            }
+            mysqli_stmt_close($stmtS);
         }
     }
-    fclose($out);
-    exit;
+
+    return $tersimpan;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aksi = $_POST['aksi'] ?? '';
 
     if ($aksi === 'simpan_acara') {
-        $acaraId        = (int) ($_POST['acara_id'] ?? 0);
-        $judul          = trim($_POST['judul'] ?? '');
-        $fakultas       = trim($_POST['fakultas'] ?? '');
-        $lokasi         = trim($_POST['lokasi'] ?? '');
-        $tanggalMulai   = normalizeDatetimeLocal($_POST['tanggal_mulai'] ?? '');
-        $tanggalSelesai = normalizeDatetimeLocal($_POST['tanggal_selesai'] ?? '');
-        $kuota          = max(0, (int) ($_POST['kuota'] ?? 0));
-        $status         = $_POST['status'] ?? 'draft';
-        $deskripsi      = trim($_POST['deskripsi'] ?? '');
+        $acaraEditId  = (int) ($_POST['acara_id'] ?? 0);
+        $judul        = trim($_POST['judul'] ?? '');
+        $deskripsi    = trim($_POST['deskripsi'] ?? '');
+        $kategori     = trim($_POST['kategori'] ?? '');
+        $penyelenggara = trim($_POST['penyelenggara'] ?? '');
+        $fakultas     = trim($_POST['fakultas'] ?? '');
+        $programStudi = trim($_POST['program_studi'] ?? '');
+        $lokasi       = trim($_POST['lokasi'] ?? '');
+        $tglMulaiRaw  = trim($_POST['tanggal_mulai'] ?? '');
+        $tglSelesaiRaw = trim($_POST['tanggal_selesai'] ?? '');
+        $kuota        = max(0, (int) ($_POST['kuota'] ?? 0));
+        $status       = $_POST['status'] ?? 'pendaftaran_dibuka';
 
+        $allowedStatus = [
+            'draft',
+            'pendaftaran_dibuka',
+            'pendaftaran_ditutup',
+            'sedang_berlangsung',
+            'selesai',
+            'dibatalkan',
+        ];
         if (!in_array($status, $allowedStatus, true)) {
-            $status = 'draft';
+            $status = 'pendaftaran_dibuka';
         }
 
-        if ($judul === '' || $lokasi === '' || !$tanggalMulai) {
-            $flash = ['type' => 'error', 'text' => 'Judul acara, lokasi, dan tanggal mulai wajib diisi.'];
-        } elseif ($adminId <= 0) {
-            $flash = ['type' => 'error', 'text' => 'Sesi admin tidak valid. Silakan login ulang.'];
+        $tglMulai   = normalisasiDatetime($tglMulaiRaw, date('Y-m-d H:i:s'));
+        $tglSelesai = normalisasiDatetime($tglSelesaiRaw, date('Y-m-d H:i:s', strtotime($tglMulai) + 14400));
+
+        $sesiNames   = $_POST['sesi_nama'] ?? [];
+        $sesiBukanya = $_POST['sesi_buka'] ?? [];
+        $sesiTutupnya = $_POST['sesi_tutup'] ?? [];
+
+        if ($judul === '' || $lokasi === '') {
+            $flash = ['type' => 'error', 'text' => 'Judul acara dan lokasi wajib diisi.'];
         } else {
-            if ($acaraId > 0) {
-                $stmt = mysqli_prepare(
+            $deskVal   = $deskripsi !== '' ? $deskripsi : null;
+            $katVal    = $kategori !== '' ? $kategori : null;
+            $penyVal   = $penyelenggara !== '' ? $penyelenggara : null;
+            $fakVal    = $fakultas !== '' ? $fakultas : null;
+            $prodiVal  = $programStudi !== '' ? $programStudi : null;
+            $adminRef  = $operatorId > 0 ? $operatorId : 1;
+
+            if ($acaraEditId > 0) {
+                $stmtUpd = mysqli_prepare(
                     $koneksi,
                     "UPDATE acara
-                     SET judul = ?, fakultas = ?, lokasi = ?, tanggal_mulai = ?, tanggal_selesai = ?, kuota = ?, status = ?, deskripsi = ?
+                     SET judul = ?, deskripsi = ?, kategori = ?, penyelenggara = ?, fakultas = ?, program_studi = ?,
+                         lokasi = ?, tanggal_mulai = ?, tanggal_selesai = ?, kuota = ?, status = ?
                      WHERE id = ?"
                 );
-                if ($stmt) {
+                if ($stmtUpd) {
                     mysqli_stmt_bind_param(
-                        $stmt,
-                        'sssssissi',
+                        $stmtUpd,
+                        'sssssssssisi',
                         $judul,
-                        $fakultas,
+                        $deskVal,
+                        $katVal,
+                        $penyVal,
+                        $fakVal,
+                        $prodiVal,
                         $lokasi,
-                        $tanggalMulai,
-                        $tanggalSelesai,
+                        $tglMulai,
+                        $tglSelesai,
                         $kuota,
                         $status,
-                        $deskripsi,
-                        $acaraId
+                        $acaraEditId
                     );
-                    $ok = mysqli_stmt_execute($stmt);
-                    mysqli_stmt_close($stmt);
-
-                    if ($ok) {
-                        catatLogAcara($koneksi, $adminId, 'UPDATE_ACARA', "Memperbarui acara: {$judul}");
-                        $flash = ['type' => 'success', 'text' => 'Data acara berhasil diperbarui.'];
+                    if (mysqli_stmt_execute($stmtUpd)) {
+                        // Jika ada input sesi baru di form edit, tambahkan sesi opsional tersebut
+                        $jmlSesiBaru = simpanSesiOpsional(
+                            $koneksi,
+                            $acaraEditId,
+                            is_array($sesiNames) ? $sesiNames : [],
+                            is_array($sesiBukanya) ? $sesiBukanya : [],
+                            is_array($sesiTutupnya) ? $sesiTutupnya : [],
+                            $tglMulai,
+                            $tglSelesai
+                        );
+                        catatLogAcara($koneksi, $operatorId, 'UPDATE_ACARA', "Memperbarui acara #{$acaraEditId} ({$judul})");
+                        $msg = "Acara \"{$judul}\" berhasil diperbarui.";
+                        if ($jmlSesiBaru > 0) {
+                            $msg .= " ({$jmlSesiBaru} sesi ditambahkan)";
+                        }
+                        $flash = ['type' => 'success', 'text' => $msg];
                     } else {
                         $flash = ['type' => 'error', 'text' => 'Gagal memperbarui acara.'];
                     }
+                    mysqli_stmt_close($stmtUpd);
                 }
             } else {
-                $stmt = mysqli_prepare(
+                $stmtIns = mysqli_prepare(
                     $koneksi,
-                    "INSERT INTO acara (admin_id, judul, fakultas, lokasi, tanggal_mulai, tanggal_selesai, kuota, status, deskripsi)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    "INSERT INTO acara
+                        (admin_id, judul, deskripsi, kategori, penyelenggara, fakultas, program_studi, lokasi, tanggal_mulai, tanggal_selesai, kuota, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 );
-                if ($stmt) {
+                if ($stmtIns) {
                     mysqli_stmt_bind_param(
-                        $stmt,
-                        'isssssiss',
-                        $adminId,
+                        $stmtIns,
+                        'isssssssssis',
+                        $adminRef,
                         $judul,
-                        $fakultas,
+                        $deskVal,
+                        $katVal,
+                        $penyVal,
+                        $fakVal,
+                        $prodiVal,
                         $lokasi,
-                        $tanggalMulai,
-                        $tanggalSelesai,
+                        $tglMulai,
+                        $tglSelesai,
                         $kuota,
-                        $status,
-                        $deskripsi
+                        $status
                     );
-                    $ok = mysqli_stmt_execute($stmt);
-                    mysqli_stmt_close($stmt);
-
-                    if ($ok) {
-                        catatLogAcara($koneksi, $adminId, 'CREATE_ACARA', "Menambahkan acara baru: {$judul}");
-                        $flash = ['type' => 'success', 'text' => 'Acara baru berhasil ditambahkan.'];
+                    if (mysqli_stmt_execute($stmtIns)) {
+                        $newAcaraId = (int) mysqli_insert_id($koneksi);
+                        // Sesi bersifat opsional: hanya insert jika ada sesi yang diisi
+                        $jmlSesi = simpanSesiOpsional(
+                            $koneksi,
+                            $newAcaraId,
+                            is_array($sesiNames) ? $sesiNames : [],
+                            is_array($sesiBukanya) ? $sesiBukanya : [],
+                            is_array($sesiTutupnya) ? $sesiTutupnya : [],
+                            $tglMulai,
+                            $tglSelesai
+                        );
+                        catatLogAcara($koneksi, $operatorId, 'CREATE_ACARA', "Membuat acara #{$newAcaraId} ({$judul}) dengan {$jmlSesi} sesi");
+                        $flash = [
+                            'type' => 'success',
+                            'text' => $jmlSesi > 0
+                                ? "Acara \"{$judul}\" berhasil dibuat dengan {$jmlSesi} sesi."
+                                : "Acara \"{$judul}\" berhasil dibuat (tanpa sesi / opsional)."
+                        ];
                     } else {
                         $flash = ['type' => 'error', 'text' => 'Gagal menyimpan acara baru.'];
                     }
-                }
-            }
-        }
-    } elseif ($aksi === 'quick_status') {
-        $acaraId = (int) ($_POST['acara_id'] ?? 0);
-        $newStatus = $_POST['status'] ?? '';
-        if ($acaraId > 0 && in_array($newStatus, $allowedStatus, true)) {
-            $stmt = mysqli_prepare($koneksi, "UPDATE acara SET status = ? WHERE id = ?");
-            if ($stmt) {
-                mysqli_stmt_bind_param($stmt, 'si', $newStatus, $acaraId);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-                if ($ok) {
-                    catatLogAcara($koneksi, $adminId, 'STATUS_ACARA', "Mengubah status acara #{$acaraId} menjadi {$newStatus}");
-                    $flash = ['type' => 'success', 'text' => 'Status acara berhasil diperbarui.'];
-                }
-            }
-        }
-    } elseif ($aksi === 'duplikat_acara') {
-        $acaraId = (int) ($_POST['acara_id'] ?? 0);
-        if ($acaraId > 0 && $adminId > 0) {
-            $stmtSrc = mysqli_prepare($koneksi, "SELECT * FROM acara WHERE id = ? LIMIT 1");
-            if ($stmtSrc) {
-                mysqli_stmt_bind_param($stmtSrc, 'i', $acaraId);
-                mysqli_stmt_execute($stmtSrc);
-                $src = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtSrc));
-                mysqli_stmt_close($stmtSrc);
-
-                if ($src) {
-                    $judulCopy = $src['judul'] . ' (Salinan)';
-                    $draftSt = 'draft';
-                    $stmtIns = mysqli_prepare(
-                        $koneksi,
-                        "INSERT INTO acara (admin_id, judul, fakultas, lokasi, tanggal_mulai, tanggal_selesai, kuota, status, deskripsi)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                    );
-                    if ($stmtIns) {
-                        mysqli_stmt_bind_param(
-                            $stmtIns,
-                            'isssssiss',
-                            $adminId,
-                            $judulCopy,
-                            $src['fakultas'],
-                            $src['lokasi'],
-                            $src['tanggal_mulai'],
-                            $src['tanggal_selesai'],
-                            $src['kuota'],
-                            $draftSt,
-                            $src['deskripsi']
-                        );
-                        $ok = mysqli_stmt_execute($stmtIns);
-                        mysqli_stmt_close($stmtIns);
-                        if ($ok) {
-                            catatLogAcara($koneksi, $adminId, 'DUPLICATE_ACARA', "Menduplikasi acara #{$acaraId} menjadi '{$judulCopy}'");
-                            $flash = ['type' => 'success', 'text' => 'Acara berhasil diduplikasi sebagai Draft.'];
-                        }
-                    }
+                    mysqli_stmt_close($stmtIns);
                 }
             }
         }
     } elseif ($aksi === 'hapus_acara') {
-        $acaraId = (int) ($_POST['acara_id'] ?? 0);
-        if ($acaraId > 0) {
-            $stmt = mysqli_prepare($koneksi, "DELETE FROM acara WHERE id = ?");
-            if ($stmt) {
-                mysqli_stmt_bind_param($stmt, 'i', $acaraId);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-
-                if ($ok) {
-                    catatLogAcara($koneksi, $adminId, 'DELETE_ACARA', "Menghapus acara ID #{$acaraId}");
+        $delId = (int) ($_POST['acara_id'] ?? 0);
+        if ($delId > 0) {
+            $stmtDel = mysqli_prepare($koneksi, "DELETE FROM acara WHERE id = ?");
+            if ($stmtDel) {
+                mysqli_stmt_bind_param($stmtDel, 'i', $delId);
+                if (mysqli_stmt_execute($stmtDel)) {
+                    catatLogAcara($koneksi, $operatorId, 'DELETE_ACARA', "Menghapus acara #{$delId}");
                     $flash = ['type' => 'success', 'text' => 'Acara berhasil dihapus.'];
                 } else {
-                    $flash = ['type' => 'error', 'text' => 'Acara tidak dapat dihapus karena masih memiliki data terkait.'];
+                    $flash = ['type' => 'error', 'text' => 'Acara tidak dapat dihapus karena masih berelasi dengan data lain.'];
                 }
-            }
-        }
-    } elseif ($aksi === 'tambah_sesi') {
-        $acaraId    = (int) ($_POST['acara_id'] ?? 0);
-        $namaSesi   = trim($_POST['nama_sesi'] ?? '');
-        $waktuBuka  = normalizeDatetimeLocal($_POST['waktu_buka'] ?? '');
-        $waktuTutup = normalizeDatetimeLocal($_POST['waktu_tutup'] ?? '');
-        $isOpen     = isset($_POST['is_open']) ? 1 : 0;
-
-        if ($acaraId <= 0 || $namaSesi === '' || !$waktuBuka || !$waktuTutup) {
-            $flash = ['type' => 'error', 'text' => 'Pilih acara, isi nama sesi, waktu buka, dan waktu tutup.'];
-        } else {
-            $stmt = mysqli_prepare(
-                $koneksi,
-                "INSERT INTO sesi_absensi (acara_id, nama_sesi, waktu_buka, waktu_tutup, is_open)
-                 VALUES (?, ?, ?, ?, ?)"
-            );
-            if ($stmt) {
-                mysqli_stmt_bind_param($stmt, 'isssi', $acaraId, $namaSesi, $waktuBuka, $waktuTutup, $isOpen);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-
-                if ($ok) {
-                    catatLogAcara($koneksi, $adminId, 'CREATE_SESI', "Menambah sesi absensi '{$namaSesi}' pada acara ID #{$acaraId}");
-                    $flash = ['type' => 'success', 'text' => 'Sesi absensi berhasil ditambahkan.'];
-                } else {
-                    $flash = ['type' => 'error', 'text' => 'Gagal menambah sesi absensi.'];
-                }
-            }
-        }
-    } elseif ($aksi === 'toggle_sesi') {
-        $sesiId = (int) ($_POST['sesi_id'] ?? 0);
-        $newOpen = (int) ($_POST['new_open'] ?? 0) === 1 ? 1 : 0;
-
-        if ($sesiId > 0) {
-            $stmt = mysqli_prepare($koneksi, "UPDATE sesi_absensi SET is_open = ? WHERE id = ?");
-            if ($stmt) {
-                mysqli_stmt_bind_param($stmt, 'ii', $newOpen, $sesiId);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-
-                if ($ok) {
-                    $label = $newOpen === 1 ? 'dibuka' : 'ditutup';
-                    catatLogAcara($koneksi, $adminId, 'TOGGLE_SESI', "Sesi absensi ID #{$sesiId} {$label}");
-                    $flash = ['type' => 'success', 'text' => "Status sesi absensi berhasil {$label}."];
-                }
+                mysqli_stmt_close($stmtDel);
             }
         }
     } elseif ($aksi === 'hapus_sesi') {
-        $sesiId = (int) ($_POST['sesi_id'] ?? 0);
-        if ($sesiId > 0) {
-            $stmt = mysqli_prepare($koneksi, "DELETE FROM sesi_absensi WHERE id = ?");
-            if ($stmt) {
-                mysqli_stmt_bind_param($stmt, 'i', $sesiId);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-                if ($ok) {
-                    catatLogAcara($koneksi, $adminId, 'DELETE_SESI', "Menghapus sesi absensi ID #{$sesiId}");
-                    $flash = ['type' => 'success', 'text' => 'Sesi absensi berhasil dihapus.'];
-                } else {
-                    $flash = ['type' => 'error', 'text' => 'Sesi tidak dapat dihapus karena sudah dipakai absensi.'];
+        $sesiDelId = (int) ($_POST['sesi_id'] ?? 0);
+        $acaraRef  = (int) ($_POST['acara_id'] ?? 0);
+        if ($sesiDelId > 0) {
+            $stmtSD = mysqli_prepare($koneksi, "DELETE FROM sesi_absensi WHERE id = ?");
+            if ($stmtSD) {
+                mysqli_stmt_bind_param($stmtSD, 'i', $sesiDelId);
+                if (mysqli_stmt_execute($stmtSD)) {
+                    $flash = ['type' => 'success', 'text' => 'Sesi absensi dihapus.'];
                 }
+                mysqli_stmt_close($stmtSD);
             }
+        }
+        if ($acaraRef > 0) {
+            header("Location: acara.php?edit=" . $acaraRef);
+            exit;
         }
     }
 }
 
-$selectedAcaraId = (int) ($_GET['acara_id'] ?? ($_POST['acara_id'] ?? 0));
-$editAcara = null;
-if (isset($_GET['edit']) && (int) $_GET['edit'] > 0) {
-    $editId = (int) $_GET['edit'];
-    $stmtEdit = mysqli_prepare($koneksi, "SELECT * FROM acara WHERE id = ? LIMIT 1");
-    if ($stmtEdit) {
-        mysqli_stmt_bind_param($stmtEdit, 'i', $editId);
-        mysqli_stmt_execute($stmtEdit);
-        $resEdit = mysqli_stmt_get_result($stmtEdit);
-        $editAcara = mysqli_fetch_assoc($resEdit) ?: null;
-        mysqli_stmt_close($stmtEdit);
+// Mode edit acara
+$editId = (int) ($_GET['edit'] ?? 0);
+if ($editId > 0) {
+    $stmtE = mysqli_prepare($koneksi, "SELECT * FROM acara WHERE id = ? LIMIT 1");
+    if ($stmtE) {
+        mysqli_stmt_bind_param($stmtE, 'i', $editId);
+        mysqli_stmt_execute($stmtE);
+        $editData = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtE)) ?: null;
+        mysqli_stmt_close($stmtE);
+    }
+    if ($editData) {
+        $stmtES = mysqli_prepare($koneksi, "SELECT * FROM sesi_absensi WHERE acara_id = ? ORDER BY id ASC");
+        if ($stmtES) {
+            mysqli_stmt_bind_param($stmtES, 'i', $editId);
+            mysqli_stmt_execute($stmtES);
+            $resES = mysqli_stmt_get_result($stmtES);
+            while ($sr = mysqli_fetch_assoc($resES)) {
+                $editSesi[] = $sr;
+            }
+            mysqli_stmt_close($stmtES);
+        }
     }
 }
 
-$acaraRows = [];
+// Daftar acara beserta jumlah sesi yang sudah dibuat
+$acaraList = [];
 $sqlList = "
     SELECT
         a.*,
-        COUNT(DISTINCT sa.id) AS jml_sesi,
-        COUNT(DISTINCT CASE WHEN sa.is_open = 1 THEN sa.id END) AS sesi_buka,
-        COUNT(DISTINCT p.id) AS jml_pendaftar
+        COUNT(DISTINCT sa.id) AS jml_sesi
     FROM acara a
     LEFT JOIN sesi_absensi sa ON sa.acara_id = a.id
-    LEFT JOIN pendaftaran p ON p.acara_id = a.id AND p.status_pendaftaran = 'terdaftar'
     GROUP BY a.id
-    ORDER BY a.tanggal_mulai DESC
+    ORDER BY a.id DESC
 ";
-if ($resList = mysqli_query($koneksi, $sqlList)) {
-    while ($row = mysqli_fetch_assoc($resList)) {
-        $acaraRows[] = $row;
-    }
-}
-
-$totalAcaraKpi = count($acaraRows);
-$totalBukaDaftar = count(array_filter($acaraRows, fn($r) => ($r['status'] ?? '') === 'pendaftaran_dibuka'));
-$totalSesiBuka = array_sum(array_map(fn($r) => (int) ($r['sesi_buka'] ?? 0), $acaraRows));
-$totalKuotaKpi = array_sum(array_map(fn($r) => (int) ($r['kuota'] ?? 0), $acaraRows));
-
-if ($selectedAcaraId <= 0 && !empty($acaraRows)) {
-    $selectedAcaraId = (int) $acaraRows[0]['id'];
-}
-
-$sesiRows = [];
-if ($selectedAcaraId > 0) {
-    $stmtSesi = mysqli_prepare(
-        $koneksi,
-        "SELECT id, nama_sesi, waktu_buka, waktu_tutup, is_open
-         FROM sesi_absensi
-         WHERE acara_id = ?
-         ORDER BY waktu_buka ASC"
-    );
-    if ($stmtSesi) {
-        mysqli_stmt_bind_param($stmtSesi, 'i', $selectedAcaraId);
-        mysqli_stmt_execute($stmtSesi);
-        $resSesi = mysqli_stmt_get_result($stmtSesi);
-        while ($sRow = mysqli_fetch_assoc($resSesi)) {
-            $sesiRows[] = $sRow;
-        }
-        mysqli_stmt_close($stmtSesi);
+if ($resL = mysqli_query($koneksi, $sqlList)) {
+    while ($rowL = mysqli_fetch_assoc($resL)) {
+        $acaraList[] = $rowL;
     }
 }
 
 require_once __DIR__ . '/../header.php';
 ?>
 
-<style>
-    .acara-banner-bg {
-        background-image:
-            radial-gradient(circle at 15% 20%, rgba(163, 230, 53, 0.16) 0%, transparent 40%),
-            radial-gradient(circle at 85% 75%, rgba(45, 212, 191, 0.22) 0%, transparent 45%),
-            linear-gradient(125deg, #065f46 0%, #064e3b 50%, #115e59 100%);
-    }
-</style>
-
-<div class="acara-banner-bg relative overflow-hidden rounded-2xl sm:rounded-3xl text-white p-5 sm:p-7 mb-5 sm:mb-6 shadow-xl border border-emerald-500/35">
-    <svg class="pointer-events-none absolute inset-0 w-full h-full opacity-20" viewBox="0 0 900 220" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="770" cy="40" r="80" fill="none" stroke="#a7f3d0" stroke-width="1.5" stroke-dasharray="6 6" class="anim-drift-slow"/>
-        <rect x="640" y="130" width="66" height="66" rx="16" fill="#34d399" fill-opacity="0.18" transform="rotate(14 673 163)" class="anim-float-soft"/>
-    </svg>
-
-    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="min-w-0">
-            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] sm:text-xs font-semibold text-lime-200">
-                <span class="w-2 h-2 rounded-full bg-lime-300 animate-ping"></span>
-                Event & Session Builder
-            </span>
-            <h2 class="text-xl sm:text-3xl font-extrabold tracking-tight mt-2.5 break-words">
-                Manajemen Acara & Sesi Absensi
-            </h2>
-            <p class="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-2xl">
-                Buat atau ubah jadwal kegiatan UNWAHAS, atur status pendaftaran, duplikasi template acara, dan kelola sesi check-in peserta.
-            </p>
-        </div>
-
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-            <a href="?export=csv"
-               class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-xs transition text-center">
-                Export CSV
-            </a>
-            <a href="#form-acara-box"
-               class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-emerald-950 text-xs sm:text-sm font-extrabold shadow-md transition text-center">
-                + <?= $editAcara ? 'Edit Acara #' . (int) $editAcara['id'] : 'Tambah Acara' ?>
-            </a>
-        </div>
-    </div>
-</div>
-
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5 sm:mb-6">
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Acara</div>
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900"><?= $totalAcaraKpi ?></div>
-    </div>
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Pendaftaran Buka</div>
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-emerald-700"><?= $totalBukaDaftar ?></div>
-    </div>
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Sesi Check-In Buka</div>
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-teal-700"><?= $totalSesiBuka ?></div>
-    </div>
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Akumulasi Kuota</div>
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900"><?= $totalKuotaKpi ?></div>
-    </div>
-</div>
-
 <?php if ($flash): ?>
-    <?php $isOk = $flash['type'] === 'success'; ?>
-    <div class="mb-5 sm:mb-6 px-4 py-3.5 rounded-2xl border text-xs sm:text-sm font-semibold <?= $isOk ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700' ?>">
+    <?php
+    $fType  = $flash['type'] ?? 'success';
+    $fClass = $fType === 'success'
+        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+        : 'bg-rose-50 border-rose-200 text-rose-800';
+    ?>
+    <div class="mb-4 px-4 py-3 rounded-xl border text-xs sm:text-sm font-semibold <?= $fClass ?>">
         <?= htmlspecialchars($flash['text'], ENT_QUOTES, 'UTF-8') ?>
     </div>
 <?php endif; ?>
 
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 mb-5 sm:mb-6">
-    <div id="form-acara-box" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+    <!-- FORM BUAT / EDIT ACARA (SESI BERSIFAT OPSIONAL) -->
+    <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-2xs h-fit">
         <div class="flex items-center justify-between gap-2 mb-4">
             <div>
-                <h3 class="text-base sm:text-lg font-extrabold text-slate-900">
-                    <?= $editAcara ? 'Edit Data Acara' : 'Buat Acara Baru' ?>
-                </h3>
-                <p class="text-xs text-slate-500">Lengkapi detail kegiatan kampus UNWAHAS</p>
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
+                    <?= $editData ? 'Edit Acara #' . (int) $editData['id'] : 'Buat Acara Baru' ?>
+                </h2>
+                <p class="text-xs text-slate-500">Sesi absensi boleh dikosongkan atau ditambah sesuai kebutuhan</p>
             </div>
-            <?php if ($editAcara): ?>
-                <a href="<?= htmlspecialchars(baseUrl('admin/acara.php'), ENT_QUOTES, 'UTF-8') ?>"
-                   class="text-xs font-bold text-slate-500 hover:text-slate-800 underline shrink-0">
+            <?php if ($editData): ?>
+                <a href="acara.php" class="text-xs font-bold text-slate-500 hover:text-slate-800">
                     Batal Edit
                 </a>
             <?php endif; ?>
         </div>
 
-        <form method="POST" action="" class="space-y-3.5 sm:space-y-4">
+        <form method="POST" action="acara.php<?= $editData ? '?edit=' . (int) $editData['id'] : '' ?>" class="space-y-3.5">
             <input type="hidden" name="aksi" value="simpan_acara">
-            <input type="hidden" name="acara_id" value="<?= (int) ($editAcara['id'] ?? 0) ?>">
+            <input type="hidden" name="acara_id" value="<?= $editData ? (int) $editData['id'] : 0 ?>">
 
             <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Judul Acara *</label>
                 <input type="text" name="judul" required
-                       value="<?= htmlspecialchars($editAcara['judul'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                       placeholder="Contoh: Seminar Nasional Teknologi & AI UNWAHAS"
-                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                       value="<?= htmlspecialchars($editData['judul'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                       placeholder="cth: Seminar Nasional UNWAHAS"
+                       class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Fakultas / Unit</label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Kategori</label>
+                    <input type="text" name="kategori"
+                           value="<?= htmlspecialchars($editData['kategori'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                           placeholder="cth: Seminar, Workshop"
+                           class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Fakultas</label>
                     <input type="text" name="fakultas"
-                           value="<?= htmlspecialchars($editAcara['fakultas'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                           placeholder="Contoh: Fakultas Teknik"
-                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Lokasi / Ruang *</label>
-                    <input type="text" name="lokasi" required
-                           value="<?= htmlspecialchars($editAcara['lokasi'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                           placeholder="Contoh: Auditorium Kampus 1"
-                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                           value="<?= htmlspecialchars($editData['fakultas'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                           placeholder="cth: Fakultas Teknik"
+                           class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal & Jam Mulai *</label>
-                    <input type="datetime-local" name="tanggal_mulai" required
-                           value="<?= !empty($editAcara['tanggal_mulai']) ? date('Y-m-d\TH:i', strtotime($editAcara['tanggal_mulai'])) : '' ?>"
-                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Program Studi</label>
+                    <input type="text" name="program_studi"
+                           value="<?= htmlspecialchars($editData['program_studi'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                           placeholder="cth: Teknik Informatika"
+                           class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Penyelenggara</label>
+                    <input type="text" name="penyelenggara"
+                           value="<?= htmlspecialchars($editData['penyelenggara'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                           placeholder="cth: BEM / Panitia"
+                           class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Lokasi *</label>
+                <input type="text" name="lokasi" required
+                       value="<?= htmlspecialchars($editData['lokasi'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                       placeholder="cth: Auditorium UNWAHAS"
+                       class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal & Jam Mulai</label>
+                    <input type="datetime-local" name="tanggal_mulai"
+                           value="<?= !empty($editData['tanggal_mulai']) ? date('Y-m-d\TH:i', strtotime($editData['tanggal_mulai'])) : date('Y-m-d\T08:00') ?>"
+                           class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal & Jam Selesai</label>
                     <input type="datetime-local" name="tanggal_selesai"
-                           value="<?= !empty($editAcara['tanggal_selesai']) ? date('Y-m-d\TH:i', strtotime($editAcara['tanggal_selesai'])) : '' ?>"
-                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                           value="<?= !empty($editData['tanggal_selesai']) ? date('Y-m-d\TH:i', strtotime($editData['tanggal_selesai'])) : date('Y-m-d\T12:00') ?>"
+                           class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Kuota Peserta (0 = tak terbatas)</label>
-                    <input type="number" name="kuota" min="0"
-                           value="<?= (int) ($editAcara['kuota'] ?? 0) ?>"
-                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Kuota</label>
+                    <input type="number" min="0" name="kuota"
+                           value="<?= (int) ($editData['kuota'] ?? 0) ?>"
+                           class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Status Acara</label>
-                    <?php $curStatus = $editAcara['status'] ?? 'pendaftaran_dibuka'; ?>
                     <select name="status"
-                            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-                        <?php foreach ($allowedStatus as $stOpt): ?>
-                            <option value="<?= htmlspecialchars($stOpt, ENT_QUOTES, 'UTF-8') ?>" <?= $curStatus === $stOpt ? 'selected' : '' ?>>
-                                <?= htmlspecialchars(str_replace('_', ' ', $stOpt), ENT_QUOTES, 'UTF-8') ?>
-                            </option>
+                            class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <?php
+                        $stOptions = [
+                            'draft'               => 'Draft',
+                            'pendaftaran_dibuka'  => 'Pendaftaran Dibuka',
+                            'pendaftaran_ditutup' => 'Pendaftaran Ditutup',
+                            'sedang_berlangsung'  => 'Sedang Berlangsung',
+                            'selesai'             => 'Selesai',
+                            'dibatalkan'          => 'Dibatalkan',
+                        ];
+                        $curSt = $editData['status'] ?? 'pendaftaran_dibuka';
+                        foreach ($stOptions as $kSt => $lblSt):
+                        ?>
+                            <option value="<?= $kSt ?>" <?= $curSt === $kSt ? 'selected' : '' ?>><?= $lblSt ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Singkat</label>
-                <textarea name="deskripsi" rows="2"
-                          placeholder="Informasi tambahan acara..."
-                          class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition"><?= htmlspecialchars($editAcara['deskripsi'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi</label>
+                <textarea name="deskripsi" rows="2" placeholder="Deskripsi singkat acara (opsional)"
+                          class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"><?= htmlspecialchars($editData['deskripsi'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+            </div>
+
+            <!-- BAGIAN SESI ABSENSI: OPSIONAL & BISA DITAMBAH -->
+            <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                        <span class="text-xs font-extrabold text-emerald-950">Sesi Absensi (Opsional)</span>
+                        <p class="text-[11px] text-slate-500">Boleh tidak diisi. Klik "+ Tambah Sesi" jika ingin membuat sesi.</p>
+                    </div>
+                    <button type="button" onclick="tambahBarisSesi()"
+                            class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold transition cursor-pointer">
+                        + Tambah Sesi
+                    </button>
+                </div>
+
+                <?php if ($editData && !empty($editSesi)): ?>
+                    <div class="mb-3 space-y-1.5">
+                        <div class="text-[11px] font-bold text-slate-600">Sesi tersimpan saat ini:</div>
+                        <?php foreach ($editSesi as $es): ?>
+                            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs">
+                                <div class="min-w-0">
+                                    <span class="font-bold text-slate-800"><?= htmlspecialchars($es['nama_sesi'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="text-[11px] text-slate-500 block sm:inline">
+                                        (<?= htmlspecialchars(date('d/m H:i', strtotime($es['waktu_buka'])), ENT_QUOTES, 'UTF-8') ?> - <?= htmlspecialchars(date('H:i', strtotime($es['waktu_tutup'])), ENT_QUOTES, 'UTF-8') ?>)
+                                    </span>
+                                </div>
+                                <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus sesi ini?');">
+                                    <input type="hidden" name="aksi" value="hapus_sesi">
+                                    <input type="hidden" name="sesi_id" value="<?= (int) $es['id'] ?>">
+                                    <input type="hidden" name="acara_id" value="<?= (int) $editData['id'] ?>">
+                                    <button type="submit" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold cursor-pointer">
+                                        Hapus
+                                    </button>
+                                </form>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+
+                <div id="daftar-sesi-dinamis" class="space-y-2.5"></div>
             </div>
 
             <button type="submit"
-                    class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.99] text-white text-sm font-bold shadow-sm transition cursor-pointer">
-                <?= $editAcara ? 'Simpan Perubahan Acara' : 'Simpan Acara Baru' ?>
+                    class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                <?= $editData ? 'Simpan Perubahan Acara' : 'Simpan Acara' ?>
             </button>
         </form>
     </div>
 
-    <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
-        <div>
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Sesi Absensi</h3>
-            <p class="text-xs text-slate-500 mb-4">Kelola sesi check-in per acara & buka/tutup akses scan</p>
-
-            <?php if (empty($acaraRows)): ?>
-                <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500 text-center">
-                    Tambahkan acara terlebih dahulu untuk membuat sesi absensi.
-                </div>
-            <?php else: ?>
-                <form method="GET" action="" class="mb-4">
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Acara</label>
-                    <select name="acara_id" onchange="this.form.submit()"
-                            class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-                        <?php foreach ($acaraRows as $acOpt): ?>
-                            <option value="<?= (int) $acOpt['id'] ?>" <?= (int) $acOpt['id'] === $selectedAcaraId ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($acOpt['judul'], ENT_QUOTES, 'UTF-8') ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </form>
-
-                <form method="POST" action="" class="space-y-3 p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/70 mb-4">
-                    <input type="hidden" name="aksi" value="tambah_sesi">
-                    <input type="hidden" name="acara_id" value="<?= $selectedAcaraId ?>">
-
-                    <div class="text-xs font-extrabold text-emerald-950">Tambah Sesi Baru</div>
-                    <input type="text" name="nama_sesi" required
-                           placeholder="Contoh: Sesi Pagi / Registrasi Ulang"
-                           class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Waktu Buka</label>
-                            <input type="datetime-local" name="waktu_buka" required
-                                   class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Waktu Tutup</label>
-                            <input type="datetime-local" name="waktu_tutup" required
-                                   class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                            <input type="checkbox" name="is_open" value="1" checked class="rounded text-emerald-700 focus:ring-emerald-600">
-                            <span>Langsung buka sesi</span>
-                        </label>
-                        <button type="submit"
-                                class="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
-                            + Sesi
-                        </button>
-                    </div>
-                </form>
-
-                <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
-                    <?php if (empty($sesiRows)): ?>
-                        <div class="text-xs text-slate-500 text-center py-3">Belum ada sesi absensi pada acara ini.</div>
-                    <?php else: ?>
-                        <?php foreach ($sesiRows as $sr): ?>
-                            <?php $isOpen = (int) ($sr['is_open'] ?? 0) === 1; ?>
-                            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                    <div class="text-xs font-bold text-slate-900 truncate"><?= htmlspecialchars($sr['nama_sesi'], ENT_QUOTES, 'UTF-8') ?></div>
-                                    <div class="text-[11px] text-slate-500">
-                                        <?= date('d M H:i', strtotime($sr['waktu_buka'])) ?> – <?= date('H:i', strtotime($sr['waktu_tutup'])) ?>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-1.5 shrink-0">
-                                    <form method="POST" action="" class="inline">
-                                        <input type="hidden" name="aksi" value="toggle_sesi">
-                                        <input type="hidden" name="acara_id" value="<?= $selectedAcaraId ?>">
-                                        <input type="hidden" name="sesi_id" value="<?= (int) $sr['id'] ?>">
-                                        <input type="hidden" name="new_open" value="<?= $isOpen ? 0 : 1 ?>">
-                                        <button type="submit"
-                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer <?= $isOpen ? 'bg-lime-300 text-emerald-950 hover:bg-lime-200' : 'bg-slate-200 text-slate-700 hover:bg-slate-300' ?>">
-                                            <?= $isOpen ? 'Buka' : 'Tutup' ?>
-                                        </button>
-                                    </form>
-                                    <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus sesi ini?');">
-                                        <input type="hidden" name="aksi" value="hapus_sesi">
-                                        <input type="hidden" name="acara_id" value="<?= $selectedAcaraId ?>">
-                                        <input type="hidden" name="sesi_id" value="<?= (int) $sr['id'] ?>">
-                                        <button type="submit"
-                                                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition cursor-pointer"
-                                                title="Hapus Sesi">
-                                            ✕
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-            <?php endif; ?>
+    <!-- DAFTAR ACARA -->
+    <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-2xs h-fit">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Acara</h2>
+                <p class="text-xs text-slate-500">Total <?= count($acaraList) ?> acara tercatat</p>
+            </div>
+            <input type="text" id="cariAcaraTabel" onkeyup="filterTabelAcara()"
+                   placeholder="Cari judul, lokasi, status..."
+                   class="w-full sm:w-60 px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
         </div>
-    </div>
-</div>
 
-<div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-        <div>
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Semua Acara</h3>
-            <p class="text-xs text-slate-500">Ubah status cepat, duplikasi acara, kelola sesi, atau edit detail</p>
-        </div>
-        <div class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
-            <input type="text" id="cariAcaraManajemen" onkeyup="filterAcaraManajemen()"
-                   placeholder="Cari judul, fakultas, lokasi..."
-                   class="w-full sm:w-64 px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-            <select id="filterStatusManajemen" onchange="filterAcaraManajemen()"
-                    class="w-full sm:w-44 px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-                <option value="">Semua Status</option>
-                <?php foreach ($allowedStatus as $stOpt): ?>
-                    <option value="<?= htmlspecialchars($stOpt, ENT_QUOTES, 'UTF-8') ?>">
-                        <?= htmlspecialchars(str_replace('_', ' ', $stOpt), ENT_QUOTES, 'UTF-8') ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-    </div>
-
-    <div class="overflow-x-auto -mx-4 sm:mx-0">
-        <div class="inline-block min-w-full align-middle px-4 sm:px-0">
-            <table id="tabelAcaraManajemen" class="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                    <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/90">
-                        <th class="py-3 px-3 sm:px-4">Acara</th>
-                        <th class="py-3 px-3 sm:px-4">Lokasi & Fakultas</th>
-                        <th class="py-3 px-3 sm:px-4">Jadwal</th>
-                        <th class="py-3 px-3 sm:px-4">Sesi / Daftar / Kuota</th>
-                        <th class="py-3 px-3 sm:px-4">Status Cepat</th>
-                        <th class="py-3 px-3 sm:px-4 text-right">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    <?php if (empty($acaraRows)): ?>
-                        <tr>
-                            <td colspan="6" class="py-7 px-4 text-center text-slate-500">Belum ada acara terdaftar.</td>
+        <div class="overflow-x-auto -mx-4 sm:mx-0">
+            <div class="inline-block min-w-full align-middle px-4 sm:px-0">
+                <table id="tabelAcaraAdmin" class="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead>
+                        <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/80">
+                            <th class="py-3 px-3">Acara</th>
+                            <th class="py-3 px-3">Jadwal & Lokasi</th>
+                            <th class="py-3 px-3">Sesi</th>
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-3 text-right">Aksi</th>
                         </tr>
-                    <?php else: ?>
-                        <?php foreach ($acaraRows as $ac): ?>
-                            <?php $st = $ac['status'] ?? 'draft'; ?>
-                            <?php $kuotaLabel = (int) ($ac['kuota'] ?? 0) > 0 ? (int) $ac['kuota'] : '∞'; ?>
-                            <tr class="hover:bg-emerald-50/40 transition" data-status="<?= htmlspecialchars($st, ENT_QUOTES, 'UTF-8') ?>">
-                                <td class="py-3 px-3 sm:px-4 font-bold text-slate-900">
-                                    <div><?= htmlspecialchars($ac['judul'], ENT_QUOTES, 'UTF-8') ?></div>
-                                    <?php if (!empty($ac['deskripsi'])): ?>
-                                        <div class="text-xs font-normal text-slate-400 truncate max-w-[200px] sm:max-w-xs"><?= htmlspecialchars($ac['deskripsi'], ENT_QUOTES, 'UTF-8') ?></div>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="py-3 px-3 sm:px-4 text-slate-600">
-                                    <div class="font-medium text-slate-700"><?= htmlspecialchars($ac['lokasi'], ENT_QUOTES, 'UTF-8') ?></div>
-                                    <div class="text-xs text-slate-400"><?= htmlspecialchars($ac['fakultas'] ?: 'Universitas', ENT_QUOTES, 'UTF-8') ?></div>
-                                </td>
-                                <td class="py-3 px-3 sm:px-4 text-slate-600 whitespace-nowrap">
-                                    <?= date('d M Y H:i', strtotime($ac['tanggal_mulai'])) ?>
-                                </td>
-                                <td class="py-3 px-3 sm:px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                                    <span class="text-emerald-700 font-bold"><?= (int) $ac['sesi_buka'] ?>/<?= (int) $ac['jml_sesi'] ?></span> sesi
-                                    <span class="text-slate-300 mx-1">•</span>
-                                    <span><?= (int) $ac['jml_pendaftar'] ?>/<?= $kuotaLabel ?></span> daftar
-                                </td>
-                                <td class="py-3 px-3 sm:px-4">
-                                    <form method="POST" action="" class="inline">
-                                        <input type="hidden" name="aksi" value="quick_status">
-                                        <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
-                                        <select name="status" onchange="this.form.submit()"
-                                                class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200/80 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer">
-                                            <?php foreach ($allowedStatus as $stOpt): ?>
-                                                <option value="<?= htmlspecialchars($stOpt, ENT_QUOTES, 'UTF-8') ?>" <?= $st === $stOpt ? 'selected' : '' ?>>
-                                                    <?= htmlspecialchars(str_replace('_', ' ', $stOpt), ENT_QUOTES, 'UTF-8') ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </form>
-                                </td>
-                                <td class="py-3 px-3 sm:px-4 text-right whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-1 sm:gap-1.5">
-                                        <a href="?acara_id=<?= (int) $ac['id'] ?>"
-                                           class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                                            Sesi
-                                        </a>
-                                        <a href="?edit=<?= (int) $ac['id'] ?>&acara_id=<?= (int) $ac['id'] ?>#form-acara-box"
-                                           class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition">
-                                            Edit
-                                        </a>
-                                        <form method="POST" action="" class="inline">
-                                            <input type="hidden" name="aksi" value="duplikat_acara">
-                                            <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
-                                            <button type="submit"
-                                                    class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold transition cursor-pointer">
-                                                Salin
-                                            </button>
-                                        </form>
-                                        <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus acara ini?');">
-                                            <input type="hidden" name="aksi" value="hapus_acara">
-                                            <input type="hidden" name="acara_id" value="<?= (int) $ac['id'] ?>">
-                                            <button type="submit"
-                                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <?php if (empty($acaraList)): ?>
+                            <tr>
+                                <td colspan="5" class="py-7 px-4 text-center text-slate-500">Belum ada acara.</td>
                             </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+                        <?php else: ?>
+                            <?php foreach ($acaraList as $rowA): ?>
+                                <?php
+                                $aid     = (int) $rowA['id'];
+                                $jmlSesi = (int) ($rowA['jml_sesi'] ?? 0);
+                                ?>
+                                <tr class="hover:bg-slate-50/70 transition">
+                                    <td class="py-3 px-3">
+                                        <div class="font-bold text-slate-900"><?= htmlspecialchars($rowA['judul'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="text-[11px] text-slate-500">
+                                            <?= htmlspecialchars($rowA['kategori'] ?: ($rowA['fakultas'] ?: 'Umum'), ENT_QUOTES, 'UTF-8') ?>
+                                        </div>
+                                    </td>
+                                    <td class="py-3 px-3 text-slate-600">
+                                        <div class="text-xs font-medium text-slate-700">
+                                            <?= !empty($rowA['tanggal_mulai']) ? date('d M Y H:i', strtotime($rowA['tanggal_mulai'])) : '-' ?>
+                                        </div>
+                                        <div class="text-[11px] text-slate-500 truncate max-w-[180px]">
+                                            <?= htmlspecialchars($rowA['lokasi'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
+                                        </div>
+                                    </td>
+                                    <td class="py-3 px-3 whitespace-nowrap">
+                                        <?php if ($jmlSesi > 0): ?>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                                                <?= $jmlSesi ?> Sesi
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">
+                                                Tanpa Sesi
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="py-3 px-3 whitespace-nowrap">
+                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+                                            <?= htmlspecialchars($rowA['status'], ENT_QUOTES, 'UTF-8') ?>
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-3 text-right whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <a href="scan_absensi.php?acara_id=<?= $aid ?>&tab=scan"
+                                               class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition">
+                                                Scan
+                                            </a>
+                                            <a href="?edit=<?= $aid ?>"
+                                               class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+                                                Edit
+                                            </a>
+                                            <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus acara ini?');">
+                                                <input type="hidden" name="aksi" value="hapus_acara">
+                                                <input type="hidden" name="acara_id" value="<?= $aid ?>">
+                                                <button type="submit"
+                                                        class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer">
+                                                    Hapus
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
 
 <script>
-function filterAcaraManajemen() {
-    const q = (document.getElementById('cariAcaraManajemen')?.value || '').toLowerCase();
-    const stFilter = (document.getElementById('filterStatusManajemen')?.value || '').toLowerCase();
-    const rows = document.querySelectorAll('#tabelAcaraManajemen tbody tr[data-status]');
+let counterSesi = 0;
 
+function tambahBarisSesi(namaDefault = '', bukaDefault = '', tutupDefault = '') {
+    const container = document.getElementById('daftar-sesi-dinamis');
+    if (!container) return;
+
+    counterSesi++;
+    const idx = counterSesi;
+    const div = document.createElement('div');
+    div.className = 'p-3 rounded-xl bg-white border border-slate-200 space-y-2';
+    div.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-extrabold text-emerald-800">Sesi Baru #${idx} (Opsional)</span>
+            <button type="button" onclick="this.closest('div.p-3').remove()" class="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer">
+                Hapus Baris
+            </button>
+        </div>
+        <input type="text" name="sesi_nama[]" value="${namaDefault.replace(/"/g, '&quot;')}"
+               placeholder="Nama sesi (opsional, cth: Sesi Pagi)"
+               class="w-full px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+                <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Waktu Buka (Opsional)</label>
+                <input type="datetime-local" name="sesi_buka[]" value="${bukaDefault}"
+                       class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            </div>
+            <div>
+                <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Waktu Tutup (Opsional)</label>
+                <input type="datetime-local" name="sesi_tutup[]" value="${tutupDefault}"
+                       class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            </div>
+        </div>
+    `;
+    container.appendChild(div);
+}
+
+function filterTabelAcara() {
+    const q = (document.getElementById('cariAcaraTabel')?.value || '').toLowerCase();
+    const rows = document.querySelectorAll('#tabelAcaraAdmin tbody tr');
     rows.forEach(row => {
-        const text = row.textContent.toLowerCase();
-        const st = (row.getAttribute('data-status') || '').toLowerCase();
-        row.style.display = (text.includes(q) && (stFilter === '' || st === stFilter)) ? '' : 'none';
+        if (row.children.length === 1) return;
+        row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
 }
 </script>
