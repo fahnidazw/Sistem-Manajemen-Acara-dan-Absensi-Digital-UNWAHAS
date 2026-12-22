@@ -4,7 +4,7 @@ require_once __DIR__ . '/../auth_helper.php';
 requireRole(['admin']);
 
 $pageTitle = 'Kelola Akun Pengguna';
-$activeNav = 'kelola_akun';
+$activeNav = 'pengguna';
 $subLabel  = 'Manajemen akun admin, petugas scan, dan peserta HadirAcara UNWAHAS';
 
 $adminId = (int) ($_SESSION['user_id'] ?? 0);
