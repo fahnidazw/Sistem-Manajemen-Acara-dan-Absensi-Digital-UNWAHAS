@@ -8,13 +8,47 @@ requireRole(['admin']);
 
 $pageTitle = 'Ruang Scan & Absensi';
 $activeNav = 'scan_absensi';
-$subLabel  = 'Check-in QR / Barcode KTM, input cepat, absensi manual + TTD, daftar hadir, dan dokumentasi';
+$subLabel  = 'QR acara dinamis tiap 5 detik, input cepat, absensi manual + TTD, daftar hadir, dan dokumentasi';
+
+const QR_ROTATION_SECONDS = 5;
 
 function tableExistsRuang(mysqli $koneksi, string $table): bool
 {
     $esc = mysqli_real_escape_string($koneksi, $table);
     $res = mysqli_query($koneksi, "SHOW TABLES LIKE '{$esc}'");
     return $res && mysqli_num_rows($res) > 0;
+}
+
+function getQrSecretKey(mysqli $koneksi): string
+{
+    $dbName = '';
+    if ($resDb = mysqli_query($koneksi, "SELECT DATABASE() AS dbname")) {
+        if ($rDb = mysqli_fetch_assoc($resDb)) {
+            $dbName = (string) ($rDb['dbname'] ?? '');
+        }
+    }
+    return hash('sha256', 'HADIRA_UNWAHAS_QR_5S|' . __FILE__ . '|' . $dbName);
+}
+
+function buildRotatingQrPayload(mysqli $koneksi, int $acaraId, ?int $atTimestamp = null): array
+{
+    $nowTs   = $atTimestamp ?? time();
+    $slot    = (int) floor($nowTs / QR_ROTATION_SECONDS);
+    $remSec  = QR_ROTATION_SECONDS - ($nowTs % QR_ROTATION_SECONDS);
+    $secret  = getQrSecretKey($koneksi);
+    $sigFull = hash_hmac('sha256', $acaraId . ':' . $slot, $secret);
+    $token   = substr($sigFull, 0, 16);
+
+    $formUrl = baseUrl('absen_acara.php?acara_id=' . $acaraId . '&slot=' . $slot . '&token=' . $token);
+
+    return [
+        'slot'          => $slot,
+        'token'         => $token,
+        'remaining_sec' => $remSec,
+        'interval_sec'  => QR_ROTATION_SECONDS,
+        'payload'       => $formUrl,
+        'code_label'    => 'EVT-' . str_pad((string) $acaraId, 3, '0', STR_PAD_LEFT) . '#S' . $slot . '-' . strtoupper(substr($token, 0, 6)),
+    ];
 }
 
 function resolveUploaderUserId(mysqli $koneksi, int $sessionUserId): int
@@ -102,16 +136,36 @@ function getOrCreateDefaultSesi(mysqli $koneksi, int $acaraId): int
     return 0;
 }
 
-function resolvePendaftaranRefId(mysqli $koneksi, int $acaraId, string $kode = ''): int
+function resolvePendaftaranRefId(mysqli $koneksi, int $acaraId, int $sesiId, string $kode = ''): int
 {
     if (!tableExistsRuang($koneksi, 'pendaftaran')) {
         return 0;
     }
 
+    $usedIds = [];
+    if ($sesiId > 0 && tableExistsRuang($koneksi, 'absensi')) {
+        $stmtUsed = mysqli_prepare($koneksi, "SELECT pendaftaran_id FROM absensi WHERE sesi_absensi_id = ?");
+        if ($stmtUsed) {
+            mysqli_stmt_bind_param($stmtUsed, 'i', $sesiId);
+            mysqli_stmt_execute($stmtUsed);
+            $resUsed = mysqli_stmt_get_result($stmtUsed);
+            while ($ru = mysqli_fetch_assoc($resUsed)) {
+                if (!empty($ru['pendaftaran_id'])) {
+                    $usedIds[(int) $ru['pendaftaran_id']] = true;
+                }
+            }
+            mysqli_stmt_close($stmtUsed);
+        }
+    }
+
+    $notInSql = !empty($usedIds)
+        ? ' AND id NOT IN (' . implode(',', array_map('intval', array_keys($usedIds))) . ')'
+        : '';
+
     if ($kode !== '') {
         $stmt = mysqli_prepare(
             $koneksi,
-            "SELECT id FROM pendaftaran WHERE acara_id = ? AND (nim_nik = ? OR CAST(id AS CHAR) = ?) LIMIT 1"
+            "SELECT id FROM pendaftaran WHERE acara_id = ? AND (nim_nik = ? OR CAST(id AS CHAR) = ?){$notInSql} ORDER BY id ASC LIMIT 1"
         );
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 'iss', $acaraId, $kode, $kode);
@@ -124,20 +178,41 @@ function resolvePendaftaranRefId(mysqli $koneksi, int $acaraId, string $kode = '
         }
     }
 
-    $stmtAny = mysqli_prepare($koneksi, "SELECT id FROM pendaftaran WHERE acara_id = ? ORDER BY id ASC LIMIT 1");
-    if ($stmtAny) {
-        mysqli_stmt_bind_param($stmtAny, 'i', $acaraId);
-        mysqli_stmt_execute($stmtAny);
-        $rAny = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtAny));
-        mysqli_stmt_close($stmtAny);
-        if (!empty($rAny['id'])) {
+    $stmtAc = mysqli_prepare(
+        $koneksi,
+        "SELECT id FROM pendaftaran WHERE acara_id = ?{$notInSql} ORDER BY id ASC LIMIT 1"
+    );
+    if ($stmtAc) {
+        mysqli_stmt_bind_param($stmtAc, 'i', $acaraId);
+        mysqli_stmt_execute($stmtAc);
+        $rAc = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtAc));
+        mysqli_stmt_close($stmtAc);
+        if (!empty($rAc['id'])) {
+            return (int) $rAc['id'];
+        }
+    }
+
+    $sqlAny = "SELECT id FROM pendaftaran" . (!empty($usedIds) ? ' WHERE id NOT IN (' . implode(',', array_map('intval', array_keys($usedIds))) . ')' : '') . " ORDER BY id ASC LIMIT 1";
+    if ($resAny = mysqli_query($koneksi, $sqlAny)) {
+        if ($rAny = mysqli_fetch_assoc($resAny)) {
             return (int) $rAny['id'];
         }
     }
 
+    $stmtFb = mysqli_prepare($koneksi, "SELECT id FROM pendaftaran WHERE acara_id = ? ORDER BY id ASC LIMIT 1");
+    if ($stmtFb) {
+        mysqli_stmt_bind_param($stmtFb, 'i', $acaraId);
+        mysqli_stmt_execute($stmtFb);
+        $rFb = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtFb));
+        mysqli_stmt_close($stmtFb);
+        if (!empty($rFb['id'])) {
+            return (int) $rFb['id'];
+        }
+    }
+
     if ($resGlobal = mysqli_query($koneksi, "SELECT id FROM pendaftaran ORDER BY id ASC LIMIT 1")) {
-        if ($rGlob = mysqli_fetch_assoc($resGlobal)) {
-            return (int) $rGlob['id'];
+        if ($rG = mysqli_fetch_assoc($resGlobal)) {
+            return (int) $rG['id'];
         }
     }
 
@@ -201,22 +276,22 @@ if (!in_array($activeTab, ['scan', 'manual', 'daftar', 'dokumentasi'], true)) {
     $activeTab = 'scan';
 }
 
-$daftarAcara = [];
-if ($resAc = mysqli_query($koneksi, "SELECT * FROM acara ORDER BY tanggal_mulai DESC, id DESC")) {
-    while ($rowAc = mysqli_fetch_assoc($resAc)) {
-        $daftarAcara[] = $rowAc;
-    }
-}
-
-if ($acaraId <= 0 && !empty($daftarAcara)) {
-    $acaraId = (int) $daftarAcara[0]['id'];
+// Endpoint AJAX ringan untuk menyinkronkan QR dinamis tiap 5 detik pada acara ini
+if (isset($_GET['ajax_qr']) && $_GET['ajax_qr'] === '1' && $acaraId > 0) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    echo json_encode(buildRotatingQrPayload($koneksi, $acaraId), JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 $acara = null;
-foreach ($daftarAcara as $itemAc) {
-    if ((int) $itemAc['id'] === $acaraId) {
-        $acara = $itemAc;
-        break;
+if ($acaraId > 0 && tableExistsRuang($koneksi, 'acara')) {
+    $stmtAc = mysqli_prepare($koneksi, "SELECT * FROM acara WHERE id = ? LIMIT 1");
+    if ($stmtAc) {
+        mysqli_stmt_bind_param($stmtAc, 'i', $acaraId);
+        mysqli_stmt_execute($stmtAc);
+        $acara = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtAc));
+        mysqli_stmt_close($stmtAc);
     }
 }
 
@@ -224,7 +299,7 @@ $flash         = null;
 $sessionUserId = (int) ($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
 $petugasId     = resolveUploaderUserId($koneksi, $sessionUserId);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0 && $acara !== null) {
     $act = $_POST['act'] ?? '';
 
     if ($act === 'hapus_acara') {
@@ -249,16 +324,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
         $sesiId = getOrCreateDefaultSesi($koneksi, $acaraId);
 
         if ($kode === '') {
-            $flash = ['type' => 'error', 'title' => 'Kode Kosong', 'msg' => 'Masukkan atau scan NIM / Kode QR terlebih dahulu.'];
+            $flash = ['type' => 'error', 'title' => 'Kode Kosong', 'msg' => 'Masukkan atau scan NIM / Kode terlebih dahulu.'];
         } elseif ($sesiId <= 0 || !tableExistsRuang($koneksi, 'absensi')) {
             $flash = ['type' => 'error', 'title' => 'Sesi Tidak Tersedia', 'msg' => 'Sesi absensi belum dapat disiapkan.'];
         } else {
-            $pendaftaranRefId = resolvePendaftaranRefId($koneksi, $acaraId, $kode);
+            $pendaftaranRefId = resolvePendaftaranRefId($koneksi, $acaraId, $sesiId, $kode);
             if ($pendaftaranRefId <= 0) {
                 $flash = [
                     'type'  => 'error',
                     'title' => 'Referensi Absensi Kosong',
-                    'msg'   => 'Tabel absensi membutuhkan minimal 1 data referensi pendaftaran di database untuk foreign key pendaftaran_id.',
+                    'msg'   => 'Tabel absensi membutuhkan minimal 1 data referensi pendaftaran di database.',
                 ];
             } else {
                 $catatanScan = packCatatanAbsensi([
@@ -270,14 +345,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
                     $koneksi,
                     "SELECT id, catatan FROM absensi
                      WHERE sesi_absensi_id = ?
-                       AND (pendaftaran_id = ? OR catatan LIKE ?)
+                       AND catatan LIKE ?
                      ORDER BY id DESC LIMIT 1"
                 );
                 $likeKode = '%"nim_id":"' . mysqli_real_escape_string($koneksi, $kode) . '"%';
                 $absId    = 0;
                 $catLama  = '';
                 if ($stmtCek) {
-                    mysqli_stmt_bind_param($stmtCek, 'iis', $sesiId, $pendaftaranRefId, $likeKode);
+                    mysqli_stmt_bind_param($stmtCek, 'is', $sesiId, $likeKode);
                     mysqli_stmt_execute($stmtCek);
                     $rCek    = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCek));
                     $absId   = (int) ($rCek['id'] ?? 0);
@@ -290,24 +365,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
                     'nama_peserta' => 'Peserta ' . $kode,
                 ], $catLama);
 
-                if ($absId > 0) {
-                    $stmtU = mysqli_prepare($koneksi, "UPDATE absensi SET status_kehadiran = 'hadir', metode = ?, catatan = ?, waktu_checkin = NOW(), petugas_id = NULLIF(?, 0) WHERE id = ?");
-                    if ($stmtU) {
-                        mysqli_stmt_bind_param($stmtU, 'ssii', $metode, $catFinal, $petugasId, $absId);
-                        $ok = mysqli_stmt_execute($stmtU);
-                        mysqli_stmt_close($stmtU);
+                try {
+                    if ($absId > 0) {
+                        $stmtU = mysqli_prepare($koneksi, "UPDATE absensi SET status_kehadiran = 'hadir', metode = ?, catatan = ?, waktu_checkin = NOW(), petugas_id = NULLIF(?, 0) WHERE id = ?");
+                        if ($stmtU) {
+                            mysqli_stmt_bind_param($stmtU, 'ssii', $metode, $catFinal, $petugasId, $absId);
+                            $ok = mysqli_stmt_execute($stmtU);
+                            mysqli_stmt_close($stmtU);
+                        } else {
+                            $ok = false;
+                        }
                     } else {
-                        $ok = false;
+                        $sqlUpsert = "INSERT INTO absensi (sesi_absensi_id, pendaftaran_id, waktu_checkin, metode, status_kehadiran, catatan, petugas_id)
+                                      VALUES (?, ?, NOW(), ?, 'hadir', ?, NULLIF(?, 0))
+                                      ON DUPLICATE KEY UPDATE
+                                          waktu_checkin = NOW(),
+                                          metode = VALUES(metode),
+                                          status_kehadiran = 'hadir',
+                                          catatan = VALUES(catatan),
+                                          petugas_id = VALUES(petugas_id)";
+                        $stmtI = mysqli_prepare($koneksi, $sqlUpsert);
+                        if ($stmtI) {
+                            mysqli_stmt_bind_param($stmtI, 'iissi', $sesiId, $pendaftaranRefId, $metode, $catatanScan, $petugasId);
+                            $ok = mysqli_stmt_execute($stmtI);
+                            mysqli_stmt_close($stmtI);
+                        } else {
+                            $ok = false;
+                        }
                     }
-                } else {
-                    $stmtI = mysqli_prepare($koneksi, "INSERT INTO absensi (sesi_absensi_id, pendaftaran_id, waktu_checkin, metode, status_kehadiran, catatan, petugas_id) VALUES (?, ?, NOW(), ?, 'hadir', ?, NULLIF(?, 0))");
-                    if ($stmtI) {
-                        mysqli_stmt_bind_param($stmtI, 'iissi', $sesiId, $pendaftaranRefId, $metode, $catatanScan, $petugasId);
-                        $ok = mysqli_stmt_execute($stmtI);
-                        mysqli_stmt_close($stmtI);
-                    } else {
-                        $ok = false;
-                    }
+                } catch (mysqli_sql_exception $ex) {
+                    $ok = false;
                 }
 
                 if ($ok) {
@@ -343,7 +430,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
             ];
         } else {
             $sesiId           = getOrCreateDefaultSesi($koneksi, $acaraId);
-            $pendaftaranRefId = resolvePendaftaranRefId($koneksi, $acaraId, $nimManual);
+            $pendaftaranRefId = resolvePendaftaranRefId($koneksi, $acaraId, $sesiId, $nimManual);
 
             if ($sesiId <= 0 || $pendaftaranRefId <= 0 || !tableExistsRuang($koneksi, 'absensi')) {
                 $flash = [
@@ -376,15 +463,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
                     'ttd'            => $ttdRelPath,
                 ]);
 
-                $stmtIn = mysqli_prepare(
-                    $koneksi,
-                    "INSERT INTO absensi (sesi_absensi_id, pendaftaran_id, waktu_checkin, metode, status_kehadiran, catatan, petugas_id)
-                     VALUES (?, ?, NOW(), 'manual', 'hadir', ?, NULLIF(?, 0))"
-                );
-                $okAbs = false;
+                $sqlUpsertManual = "INSERT INTO absensi (sesi_absensi_id, pendaftaran_id, waktu_checkin, metode, status_kehadiran, catatan, petugas_id)
+                                    VALUES (?, ?, NOW(), 'manual', 'hadir', ?, NULLIF(?, 0))
+                                    ON DUPLICATE KEY UPDATE
+                                        waktu_checkin = NOW(),
+                                        metode = 'manual',
+                                        status_kehadiran = 'hadir',
+                                        catatan = VALUES(catatan),
+                                        petugas_id = VALUES(petugas_id)";
+                $stmtIn = mysqli_prepare($koneksi, $sqlUpsertManual);
+                $okAbs  = false;
                 if ($stmtIn) {
                     mysqli_stmt_bind_param($stmtIn, 'iisi', $sesiId, $pendaftaranRefId, $catatanBaru, $petugasId);
-                    $okAbs = mysqli_stmt_execute($stmtIn);
+                    try {
+                        $okAbs = mysqli_stmt_execute($stmtIn);
+                    } catch (mysqli_sql_exception $ex) {
+                        $okAbs = false;
+                    }
                     mysqli_stmt_close($stmtIn);
                 }
 
@@ -401,29 +496,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $acaraId > 0) {
                         'msg'   => 'Terjadi kesalahan saat menyimpan kehadiran manual.',
                     ];
                 }
-            }
-        }
-    }
-
-    if ($act === 'ubah_status_kehadiran') {
-        $activeTab = 'daftar';
-        $absIdUpd  = (int) ($_POST['absensi_id'] ?? 0);
-        $statusBr  = trim((string) ($_POST['status_kehadiran'] ?? 'hadir'));
-        if (!in_array($statusBr, ['hadir', 'izin', 'koreksi'], true)) {
-            $statusBr = 'hadir';
-        }
-        if ($absIdUpd > 0 && tableExistsRuang($koneksi, 'absensi')) {
-            $stmtSt = mysqli_prepare($koneksi, "UPDATE absensi SET status_kehadiran = ?, petugas_id = NULLIF(?, 0) WHERE id = ?");
-            if ($stmtSt) {
-                mysqli_stmt_bind_param($stmtSt, 'sii', $statusBr, $petugasId, $absIdUpd);
-                if (mysqli_stmt_execute($stmtSt)) {
-                    $flash = [
-                        'type'  => 'success',
-                        'title' => 'Status Diperbarui',
-                        'msg'   => 'Status kehadiran diubah menjadi "' . strtoupper($statusBr) . '".',
-                    ];
-                }
-                mysqli_stmt_close($stmtSt);
             }
         }
     }
@@ -678,17 +750,11 @@ if ($acaraId > 0 && tableExistsRuang($koneksi, 'dokumentasi')) {
     }
 }
 
-$totalHadirAcara = 0;
-foreach ($daftarHadir as $dhItem) {
-    if (($dhItem['status_kehadiran'] ?? '') === 'hadir') {
-        $totalHadirAcara++;
-    }
-}
-$totalBarisAbsensi = count($daftarHadir);
-$totalDokAcara     = count($dokumentasiList);
+$totalHadirAcara = count($daftarHadir);
+$totalDokAcara   = count($dokumentasiList);
 
+$qrInit          = buildRotatingQrPayload($koneksi, $acaraId);
 $kodeAcaraBadge  = 'EVT-' . str_pad((string) $acaraId, 3, '0', STR_PAD_LEFT);
-$payloadQrAcara  = $kodeAcaraBadge . '|ACARA:' . $acaraId;
 $fakultasSingkat = !empty($acara['fakultas']) ? strtolower((string) $acara['fakultas']) : 'unwahas';
 $tanggalAcaraStr = !empty($acara['tanggal_mulai']) ? date('Y-m-d', strtotime($acara['tanggal_mulai'])) : date('Y-m-d');
 $lokasiAcaraStr  = !empty($acara['lokasi']) ? (string) $acara['lokasi'] : '-';
@@ -724,6 +790,25 @@ require_once __DIR__ . '/../header.php';
         margin: 0 auto;
     }
 
+    #kopCetakDaftarHadir { display: none; }
+
+    @media print {
+        body * { visibility: hidden !important; }
+        #areaCetakPdf, #areaCetakPdf * { visibility: visible !important; }
+        #areaCetakPdf {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100% !important;
+            background: #ffffff !important;
+            padding: 18px !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+        #kopCetakDaftarHadir { display: block !important; }
+        #cariDaftarHadirTabel,
+        .no-print-col { display: none !important; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .anim-ruang-panel, .anim-dot-live, .ruang-tab-btn {
             animation: none !important;
@@ -732,33 +817,16 @@ require_once __DIR__ . '/../header.php';
     }
 </style>
 
-<!-- BAR ATAS: KEMBALI KE DAFTAR ACARA & BUAT ACARA -->
-<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+<!-- BAR ATAS: KEMBALI KE DAFTAR ACARA (KHUSUS SATU ACARA) -->
+<div class="flex items-center justify-between gap-2 mb-3">
     <a href="scan_absensi.php"
-       class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold shadow-2xs transition self-start">
+       class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-2xs transition">
         <span>← Daftar Acara</span>
     </a>
 
-    <div class="flex flex-wrap items-center gap-2">
-        <?php if (!empty($daftarAcara)): ?>
-            <form method="GET" action="ruang_absensi.php" class="inline-flex items-center gap-2 flex-1 sm:flex-initial">
-                <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
-                <select name="acara_id" onchange="this.form.submit()"
-                        class="w-full sm:w-auto px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                    <?php foreach ($daftarAcara as $acOpt): ?>
-                        <option value="<?= (int) $acOpt['id'] ?>" <?= (int) $acOpt['id'] === $acaraId ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($acOpt['judul'], ENT_QUOTES, 'UTF-8') ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </form>
-        <?php endif; ?>
-
-        <a href="acara.php"
-           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold shadow-2xs transition">
-            <span>+ Buat Acara</span>
-        </a>
-    </div>
+    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/80 text-[11px] font-mono font-bold">
+        <?= htmlspecialchars($kodeAcaraBadge, ENT_QUOTES, 'UTF-8') ?>
+    </span>
 </div>
 
 <?php if ($flash): ?>
@@ -767,57 +835,74 @@ require_once __DIR__ . '/../header.php';
     $boxCls = $isOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900';
     $tagCls = $isOk ? 'bg-emerald-700 text-white' : 'bg-rose-700 text-white';
     ?>
-    <div class="anim-ruang-panel rounded-2xl border p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 <?= $boxCls ?>">
-        <div class="flex items-start sm:items-center gap-2.5 min-w-0">
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 <?= $tagCls ?>">
-                <?= htmlspecialchars($flash['title'], ENT_QUOTES, 'UTF-8') ?>
-            </span>
-            <p class="text-xs sm:text-sm font-medium break-words">
-                <?= htmlspecialchars($flash['msg'], ENT_QUOTES, 'UTF-8') ?>
-            </p>
-        </div>
+    <div class="anim-ruang-panel rounded-xl border px-4 py-3 mb-4 flex items-center gap-2.5 <?= $boxCls ?>">
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 <?= $tagCls ?>">
+            <?= htmlspecialchars($flash['title'], ENT_QUOTES, 'UTF-8') ?>
+        </span>
+        <p class="text-xs font-medium break-words">
+            <?= htmlspecialchars($flash['msg'], ENT_QUOTES, 'UTF-8') ?>
+        </p>
     </div>
 <?php endif; ?>
 
-<!-- KARTU HEADER ACARA & NAVIGASI 4 TAB -->
-<div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden mb-5">
-    <div class="h-1.5 w-full bg-gradient-to-r from-emerald-600 via-teal-500 to-lime-400"></div>
-
-    <div class="p-4 sm:p-6">
-        <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+<!-- BANNER RINGKAS HEADER ACARA & NAVIGASI 4 TAB -->
+<div class="rounded-2xl bg-gradient-to-r from-[#f2fdf4] via-[#eefcf2] to-[#e9faee] border border-emerald-200/85 shadow-2xs mb-4">
+    <div class="px-4 pt-3.5 pb-0 sm:px-5 sm:pt-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div class="min-w-0">
-                <div class="flex items-center gap-2 text-xs text-slate-400">
-                    <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold lowercase">
-                        <?= htmlspecialchars($fakultasSingkat, ENT_QUOTES, 'UTF-8') ?>
-                    </span>
-                    <span class="font-mono font-semibold"><?= htmlspecialchars($kodeAcaraBadge, ENT_QUOTES, 'UTF-8') ?></span>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/90 border border-emerald-200/90 text-[11px] font-bold text-emerald-800">
+                    <span class="anim-dot-live w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                    <span>Ruang Absensi • Hadira UNWAHAS</span>
                 </div>
 
-                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 break-words">
+                <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1.5 tracking-tight break-words">
                     <?= htmlspecialchars($judulAcaraStr, ENT_QUOTES, 'UTF-8') ?>
                 </h1>
 
-                <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-500">
-                    <span>Tanggal: <strong class="font-semibold text-slate-700"><?= htmlspecialchars($tanggalAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong></span>
-                    <span>Lokasi: <strong class="font-semibold text-slate-700"><?= htmlspecialchars($lokasiAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong></span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/70">
-                        <span class="anim-dot-live w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                        <?= $totalHadirAcara ?> Hadir
-                    </span>
-                </div>
+                <p class="mt-1 text-xs text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    <span>Tanggal: <strong class="font-semibold text-slate-800"><?= htmlspecialchars($tanggalAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong></span>
+                    <span>•</span>
+                    <span>Lokasi: <strong class="font-semibold text-slate-800"><?= htmlspecialchars($lokasiAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong></span>
+                    <span>•</span>
+                    <span class="font-bold text-emerald-800"><?= $totalHadirAcara ?> Hadir</span>
+                </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <button type="button" onclick="exportDaftarHadirCsv()"
-                        class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
-                    Export CSV
-                </button>
+            <div class="flex items-center gap-2 shrink-0 self-start md:self-center">
+                <!-- DROPDOWN PRINT / DOWNLOAD -->
+                <div id="wrapPrintDownloadMenu" class="relative">
+                    <button type="button" onclick="togglePrintDownloadMenu(event)"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#046c4e] hover:bg-[#03543f] text-white text-xs font-bold shadow-2xs transition cursor-pointer">
+                        <span>Print / Download</span>
+                        <span class="text-[10px]">▾</span>
+                    </button>
+
+                    <div id="menuPrintDownload"
+                         class="hidden absolute right-0 mt-1.5 w-52 rounded-2xl bg-white border border-slate-200/90 shadow-xl p-1.5 z-40">
+                        <button type="button" onclick="pilihAksiExport('pdf')"
+                                class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-left text-xs font-semibold text-slate-800 transition cursor-pointer">
+                            <span>Print / Simpan PDF</span>
+                            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-extrabold tracking-wide">
+                                PDF
+                            </span>
+                        </button>
+
+                        <button type="button" onclick="pilihAksiExport('excel')"
+                                class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-emerald-50/70 text-left text-xs font-semibold text-slate-800 transition cursor-pointer">
+                            <span>Download Excel</span>
+                            <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold tracking-wide">
+                                .XLS
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
                 <form method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>"
                       onsubmit="return confirm('Hapus acara ini secara permanen?');">
                     <input type="hidden" name="act" value="hapus_acara">
                     <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
                     <button type="submit"
-                            class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold transition cursor-pointer">
+                            class="px-3 py-2 rounded-xl bg-white/90 hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer">
                         Hapus
                     </button>
                 </form>
@@ -825,80 +910,66 @@ require_once __DIR__ . '/../header.php';
         </div>
 
         <!-- 4 TAB -->
-        <div class="mt-5 pt-2 border-t border-slate-100 flex items-center gap-5 sm:gap-7 overflow-x-auto text-xs sm:text-sm">
+        <div class="mt-3.5 border-t border-emerald-200/70 flex items-center gap-5 overflow-x-auto text-xs">
             <button type="button" data-tab="scan" onclick="gantiTabRuang('scan')"
-                    class="ruang-tab-btn py-2.5 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'scan' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-slate-800' ?>">
-                Scan Barcode / QR
+                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'scan' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
+                QR Acara (5 Detik) & Input
             </button>
 
             <button type="button" data-tab="manual" onclick="gantiTabRuang('manual')"
-                    class="ruang-tab-btn py-2.5 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'manual' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-slate-800' ?>">
+                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'manual' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
                 Absensi Manual
             </button>
 
             <button type="button" data-tab="daftar" onclick="gantiTabRuang('daftar')"
-                    class="ruang-tab-btn py-2.5 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'daftar' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-slate-800' ?>">
-                Daftar Hadir (<?= $totalBarisAbsensi ?>)
+                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'daftar' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
+                Daftar Hadir (<?= $totalHadirAcara ?>)
             </button>
 
             <button type="button" data-tab="dokumentasi" onclick="gantiTabRuang('dokumentasi')"
-                    class="ruang-tab-btn py-2.5 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'dokumentasi' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-500 hover:text-slate-800' ?>">
+                    class="ruang-tab-btn py-2 font-bold whitespace-nowrap cursor-pointer border-b-2 <?= $activeTab === 'dokumentasi' ? 'border-emerald-700 text-emerald-900' : 'border-transparent text-slate-600 hover:text-slate-900' ?>">
                 Dokumentasi (<?= $totalDokAcara ?>)
             </button>
         </div>
     </div>
 </div>
 
-<!-- TAB 1: SCAN BARCODE / QR -->
+<!-- TAB 1: QR ACARA BEROTASI 5 DETIK & INPUT CEPAT -->
 <div id="panel-scan" class="ruang-panel anim-ruang-panel <?= $activeTab === 'scan' ? '' : 'hidden' ?>">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div class="lg:col-span-7 space-y-5">
-            <!-- PANEL KAMERA SCANNER ASLI -->
             <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-                    <div class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-800">
-                        <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-                        <span id="labelStatusKamera">Kamera siap digunakan</span>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div class="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900">
+                        <span class="anim-dot-live w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                        <span>Rotasi QR Otomatis Tiap <?= QR_ROTATION_SECONDS ?> Detik</span>
                     </div>
-
-                    <div class="flex items-center gap-2">
-                        <button type="button" id="btnMulaiKamera" onclick="mulaiKameraScan()"
-                                class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
-                            Mulai Kamera
-                        </button>
-                        <button type="button" id="btnStopKamera" onclick="hentikanKameraScan()" disabled
-                                class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-bold transition cursor-pointer">
-                            Stop
-                        </button>
-                    </div>
+                    <span id="badgeCountdownQr"
+                          class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                        Berganti dalam <?= (int) $qrInit['remaining_sec'] ?>d
+                    </span>
                 </div>
 
-                <div class="relative rounded-2xl bg-[#07261c] text-white h-60 sm:h-72 flex items-center justify-center overflow-hidden border border-emerald-950/30">
-                    <video id="videoScanner" class="hidden w-full h-full object-cover" playsinline muted></video>
-                    <canvas id="canvasFrameScanner" class="hidden"></canvas>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Satu QR Code berlaku untuk seluruh peserta pada acara ini dan diperbarui setiap <strong><?= QR_ROTATION_SECONDS ?> detik</strong>. Peserta yang tidak hadir tidak tercatat di daftar hadir.
+                </p>
 
-                    <div id="bingkaiScanOverlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <div class="w-48 h-48 sm:w-56 sm:h-56 rounded-2xl border-2 border-emerald-400/90 shadow-[0_0_0_9999px_rgba(7,38,28,0.42)]"></div>
-                    </div>
-
-                    <div id="placeholderKamera" class="px-4 text-center text-xs sm:text-sm font-semibold text-emerald-100/90">
-                        Klik "Mulai Kamera" untuk memindai barcode KTM atau QR Code
-                    </div>
-                </div>
-
-                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none font-medium text-slate-700">
-                        <input type="checkbox" id="chkAutoSubmit" checked class="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600">
-                        <span>Auto-submit saat terdeteksi</span>
-                    </label>
-                    <span>Hasil scan terakhir: <strong id="hasilScanTerakhir" class="text-slate-700">-</strong></span>
+                <div class="mt-3.5 flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="salinLinkQrAcara()"
+                            class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition cursor-pointer">
+                        Salin Link Form Aktif
+                    </button>
+                    <a id="linkBukaFormQr" href="<?= htmlspecialchars($qrInit['payload'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"
+                       class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                        Buka Form Peserta ↗
+                    </a>
+                    <span id="statusSalinLink" class="text-xs font-semibold text-emerald-700"></span>
                 </div>
             </div>
 
-            <!-- INPUT CEPAT / SCANNER BARCODE USB -->
             <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
                 <h3 class="text-sm sm:text-base font-extrabold text-slate-900 mb-3">
-                    Input Cepat / Scanner Barcode USB
+                    Input Cepat NIM / ID Peserta (Petugas)
                 </h3>
 
                 <form id="formScanCepat" method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>&tab=scan"
@@ -906,10 +977,10 @@ require_once __DIR__ . '/../header.php';
                     <input type="hidden" name="act" value="scan_hadir">
                     <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
                     <input type="hidden" name="tab" value="scan">
-                    <input type="hidden" id="fieldMetodeScan" name="metode" value="barcode_ktm">
+                    <input type="hidden" id="fieldMetodeScan" name="metode" value="qr_code">
 
                     <input type="text" id="inputScanCepat" name="kode_scan" required
-                           placeholder="Scan atau ketik NIM (cth: 230411001)..."
+                           placeholder="Ketik NIM / ID peserta (cth: 230411001)..."
                            class="flex-1 px-4 py-2.5 rounded-xl border border-emerald-500 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
 
                     <button type="submit"
@@ -940,27 +1011,29 @@ require_once __DIR__ . '/../header.php';
             </div>
         </div>
 
-        <!-- QR CODE CHECK-IN ACARA ASLI -->
         <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs text-center">
             <h3 class="text-base sm:text-lg font-extrabold text-slate-900">QR Code Check-In Acara</h3>
             <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-                Tampilkan QR ini di meja registrasi agar dapat dipindai langsung dengan kamera atau scanner.
+                Tampilkan QR ini di layar/meja acara. Otomatis berganti setiap <?= QR_ROTATION_SECONDS ?> detik.
             </p>
 
             <div class="mt-5 inline-flex items-center justify-center p-4 rounded-2xl border border-slate-200 bg-white">
                 <div id="qrCodeAsliBox"></div>
             </div>
 
-            <div class="mt-3">
-                <span class="inline-block px-3 py-1 rounded-lg bg-slate-100 font-mono text-xs font-bold text-slate-700">
-                    <?= htmlspecialchars($payloadQrAcara, ENT_QUOTES, 'UTF-8') ?>
+            <div class="mt-3 flex flex-col items-center gap-1.5">
+                <span id="labelKodeQrAktif" class="inline-block px-3 py-1 rounded-lg bg-slate-100 font-mono text-xs font-bold text-slate-700">
+                    <?= htmlspecialchars($qrInit['code_label'], ENT_QUOTES, 'UTF-8') ?>
+                </span>
+                <span id="labelTimerQr" class="text-[11px] font-semibold text-emerald-700">
+                    Perubahan berikutnya: <?= (int) $qrInit['remaining_sec'] ?> detik
                 </span>
             </div>
 
             <div class="mt-4">
                 <button type="button" onclick="unduhQrAcara()"
                         class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
-                    <span>↓ Unduh QR Code</span>
+                    <span>↓ Unduh QR Saat Ini</span>
                 </button>
             </div>
         </div>
@@ -1008,7 +1081,7 @@ require_once __DIR__ . '/../header.php';
                         Instansi / Prodi <span class="text-rose-600">*</span>
                     </label>
                     <input type="text" name="instansi_prodi" required
-                           placeholder="cth: Teknik Informatika"
+                           placeholder="cth: Teknik Informatika / Univ. X"
                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
 
@@ -1047,19 +1120,29 @@ require_once __DIR__ . '/../header.php';
     </div>
 </div>
 
-<!-- TAB 3: DAFTAR HADIR -->
+<!-- TAB 3: DAFTAR HADIR (AKSI HANYA HAPUS) -->
 <div id="panel-daftar" class="ruang-panel anim-ruang-panel <?= $activeTab === 'daftar' ? '' : 'hidden' ?>">
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
+    <div id="areaCetakPdf" class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
+        <div id="kopCetakDaftarHadir" class="mb-4 pb-3 border-b border-slate-300">
+            <h2 style="font-size:16px;font-weight:800;margin:0;color:#064e3b;">DAFTAR HADIR ACARA — HADIRA UNWAHAS</h2>
+            <p style="font-size:12px;margin:4px 0 0;color:#1e293b;">
+                <strong><?= htmlspecialchars($judulAcaraStr, ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($kodeAcaraBadge, ENT_QUOTES, 'UTF-8') ?>)
+            </p>
+            <p style="font-size:11px;margin:2px 0 0;color:#475569;">
+                Tanggal: <?= htmlspecialchars($tanggalAcaraStr, ENT_QUOTES, 'UTF-8') ?> • Lokasi: <?= htmlspecialchars($lokasiAcaraStr, ENT_QUOTES, 'UTF-8') ?> • Total Hadir: <?= $totalHadirAcara ?>
+            </p>
+        </div>
+
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
                 <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Hadir</h3>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    Hadir: <strong><?= $totalHadirAcara ?></strong> dari <?= $totalBarisAbsensi ?> catatan sesi
+                    Total hadir tercatat: <strong><?= $totalHadirAcara ?></strong> peserta
                 </p>
             </div>
 
             <input type="text" id="cariDaftarHadirTabel"
-                   placeholder="Cari nama, NIM/ID, prodi, status..."
+                   placeholder="Cari nama, NIM/ID, instansi/prodi..."
                    class="w-full sm:w-64 px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
         </div>
 
@@ -1072,29 +1155,21 @@ require_once __DIR__ . '/../header.php';
                         <th class="py-3 px-3">NAMA</th>
                         <th class="py-3 px-3">INSTANSI / PRODI</th>
                         <th class="py-3 px-3">METODE</th>
-                        <th class="py-3 px-3">STATUS</th>
                         <th class="py-3 px-3">WAKTU</th>
                         <th class="py-3 px-3">TANDA TANGAN</th>
-                        <th class="py-3 px-3 text-right">AKSI</th>
+                        <th class="py-3 px-3 text-right no-print-col">AKSI</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <?php if (empty($daftarHadir)): ?>
                         <tr>
-                            <td colspan="9" class="py-10 px-4 text-center text-xs sm:text-sm text-slate-400">
+                            <td colspan="8" class="py-10 px-4 text-center text-xs sm:text-sm text-slate-400">
                                 Belum ada catatan kehadiran pada acara ini.
                             </td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($daftarHadir as $idxH => $dh): ?>
                             <?php
-                            $stHadir = (string) ($dh['status_kehadiran'] ?? 'hadir');
-                            $stBadge = match ($stHadir) {
-                                'hadir'   => 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-                                'izin'    => 'bg-amber-50 text-amber-800 border-amber-200/80',
-                                'koreksi' => 'bg-sky-50 text-sky-800 border-sky-200/80',
-                                default   => 'bg-slate-100 text-slate-700 border-slate-200',
-                            };
                             $relTtd = (string) ($dh['ttd_path'] ?? '');
                             $ttdUrl = ($relTtd !== '' && str_starts_with($relTtd, 'uploads/ttd/')) ? baseUrl($relTtd) : '';
                             ?>
@@ -1108,13 +1183,8 @@ require_once __DIR__ . '/../header.php';
                                         <?= htmlspecialchars($dh['metode'] ?: 'manual', ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </td>
-                                <td class="py-3 px-3 whitespace-nowrap">
-                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border <?= $stBadge ?>">
-                                        <?= htmlspecialchars(strtoupper($stHadir), ENT_QUOTES, 'UTF-8') ?>
-                                    </span>
-                                </td>
                                 <td class="py-3 px-3 text-xs text-slate-500 whitespace-nowrap">
-                                    <?= !empty($dh['waktu_checkin']) ? date('d M H:i', strtotime($dh['waktu_checkin'])) : '-' ?>
+                                    <?= !empty($dh['waktu_checkin']) ? date('d M Y H:i', strtotime($dh['waktu_checkin'])) : '-' ?>
                                 </td>
                                 <td class="py-3 px-3 text-xs whitespace-nowrap">
                                     <?php if ($ttdUrl !== ''): ?>
@@ -1127,34 +1197,18 @@ require_once __DIR__ . '/../header.php';
                                         <span class="text-slate-400">-</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="py-3 px-3 text-right whitespace-nowrap">
-                                    <div class="inline-flex items-center justify-end gap-1.5">
-                                        <form method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>&tab=daftar" class="inline">
-                                            <input type="hidden" name="act" value="ubah_status_kehadiran">
-                                            <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
-                                            <input type="hidden" name="tab" value="daftar">
-                                            <input type="hidden" name="absensi_id" value="<?= (int) $dh['absensi_id'] ?>">
-                                            <select name="status_kehadiran" onchange="this.form.submit()"
-                                                    aria-label="Ubah status kehadiran"
-                                                    class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer">
-                                                <option value="hadir" <?= $stHadir === 'hadir' ? 'selected' : '' ?>>Hadir</option>
-                                                <option value="izin" <?= $stHadir === 'izin' ? 'selected' : '' ?>>Izin</option>
-                                                <option value="koreksi" <?= $stHadir === 'koreksi' ? 'selected' : '' ?>>Koreksi</option>
-                                            </select>
-                                        </form>
-
-                                        <form method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>&tab=daftar" class="inline"
-                                              onsubmit="return confirm('Hapus catatan kehadiran ini?');">
-                                            <input type="hidden" name="act" value="hapus_kehadiran">
-                                            <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
-                                            <input type="hidden" name="tab" value="daftar">
-                                            <input type="hidden" name="absensi_id" value="<?= (int) $dh['absensi_id'] ?>">
-                                            <button type="submit"
-                                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </div>
+                                <td class="py-3 px-3 text-right whitespace-nowrap no-print-col">
+                                    <form method="POST" action="ruang_absensi.php?acara_id=<?= $acaraId ?>&tab=daftar" class="inline"
+                                          onsubmit="return confirm('Hapus catatan kehadiran ini?');">
+                                        <input type="hidden" name="act" value="hapus_kehadiran">
+                                        <input type="hidden" name="acara_id" value="<?= $acaraId ?>">
+                                        <input type="hidden" name="tab" value="daftar">
+                                        <input type="hidden" name="absensi_id" value="<?= (int) $dh['absensi_id'] ?>">
+                                        <button type="submit"
+                                                class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
+                                            Hapus
+                                        </button>
+                                    </form>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -1275,21 +1329,51 @@ require_once __DIR__ . '/../header.php';
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <script>
-let streamKamera = null;
-let rafScanId = null;
-let barcodeDetectorInst = null;
-let lastDetectedCode = '';
-let lastDetectedAt = 0;
+const QR_INTERVAL_SEC = <?= (int) QR_ROTATION_SECONDS ?>;
+const ACARA_ID_AKTIF  = <?= (int) $acaraId ?>;
+const META_ACARA_EXPORT = {
+    judul: <?= json_encode($judulAcaraStr, JSON_UNESCAPED_UNICODE) ?>,
+    kode: <?= json_encode($kodeAcaraBadge, JSON_UNESCAPED_UNICODE) ?>,
+    tanggal: <?= json_encode($tanggalAcaraStr, JSON_UNESCAPED_UNICODE) ?>,
+    lokasi: <?= json_encode($lokasiAcaraStr, JSON_UNESCAPED_UNICODE) ?>,
+    fakultas: <?= json_encode($fakultasSingkat, JSON_UNESCAPED_UNICODE) ?>
+};
+
+let qrDataAktif = <?= json_encode($qrInit, JSON_UNESCAPED_UNICODE) ?>;
+let qrTimerHandle = null;
+
+function togglePrintDownloadMenu(ev) {
+    if (ev) ev.stopPropagation();
+    const menu = document.getElementById('menuPrintDownload');
+    if (!menu) return;
+    menu.classList.toggle('hidden');
+}
+
+function tutupPrintDownloadMenu() {
+    const menu = document.getElementById('menuPrintDownload');
+    if (menu) menu.classList.add('hidden');
+}
+
+function pilihAksiExport(tipe) {
+    tutupPrintDownloadMenu();
+    if (tipe === 'pdf') {
+        bukaHalamanPrintPdf();
+    } else if (tipe === 'excel') {
+        downloadExcelBerstyle();
+    }
+}
+
+document.addEventListener('click', function (ev) {
+    const wrap = document.getElementById('wrapPrintDownloadMenu');
+    if (wrap && !wrap.contains(ev.target)) {
+        tutupPrintDownloadMenu();
+    }
+});
 
 function gantiTabRuang(tab) {
     const valid = ['scan', 'manual', 'daftar', 'dokumentasi'];
     const target = valid.includes(tab) ? tab : 'scan';
-
-    if (target !== 'scan') {
-        hentikanKameraScan();
-    }
 
     document.querySelectorAll('.ruang-panel').forEach(p => p.classList.add('hidden'));
     const activePanel = document.getElementById('panel-' + target);
@@ -1303,9 +1387,9 @@ function gantiTabRuang(tab) {
     document.querySelectorAll('.ruang-tab-btn').forEach(btn => {
         const isCurrent = btn.getAttribute('data-tab') === target;
         btn.classList.toggle('border-emerald-700', isCurrent);
-        btn.classList.toggle('text-emerald-800', isCurrent);
+        btn.classList.toggle('text-emerald-900', isCurrent);
         btn.classList.toggle('border-transparent', !isCurrent);
-        btn.classList.toggle('text-slate-500', !isCurrent);
+        btn.classList.toggle('text-slate-600', !isCurrent);
     });
 
     if (target === 'manual') {
@@ -1313,185 +1397,103 @@ function gantiTabRuang(tab) {
     }
 }
 
-async function initBarcodeDetectorIfSupported() {
-    if ('BarcodeDetector' in window && !barcodeDetectorInst) {
-        try {
-            const formats = await BarcodeDetector.getSupportedFormats();
-            const wanted = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(f => formats.includes(f));
-            barcodeDetectorInst = new BarcodeDetector({ formats: wanted.length ? wanted : ['qr_code'] });
-        } catch (e) {
-            barcodeDetectorInst = null;
-        }
-    }
-}
-
-function prosesHasilScanTerbaca(rawText, formatLabel) {
-    const cleaned = String(rawText || '').trim();
-    if (!cleaned) return;
-
-    const now = Date.now();
-    if (cleaned === lastDetectedCode && (now - lastDetectedAt) < 2500) {
-        return;
-    }
-    lastDetectedCode = cleaned;
-    lastDetectedAt = now;
-
-    const inp = document.getElementById('inputScanCepat');
-    const lastEl = document.getElementById('hasilScanTerakhir');
-    const metodeEl = document.getElementById('fieldMetodeScan');
-    const autoChk = document.getElementById('chkAutoSubmit');
-    const formScan = document.getElementById('formScanCepat');
-
-    if (inp) inp.value = cleaned;
-    if (lastEl) lastEl.textContent = cleaned;
-    if (metodeEl) {
-        metodeEl.value = (String(formatLabel || '').toLowerCase().includes('qr')) ? 'qr_code' : 'barcode_ktm';
-    }
-
-    hentikanKameraScan();
-
-    if (autoChk && autoChk.checked && formScan) {
-        formScan.submit();
-    }
-}
-
-function loopDeteksiKamera() {
-    const video = document.getElementById('videoScanner');
-    const canvas = document.getElementById('canvasFrameScanner');
-    if (!streamKamera || !video || video.readyState < 2) {
-        if (streamKamera) {
-            rafScanId = requestAnimationFrame(loopDeteksiKamera);
-        }
-        return;
-    }
-
-    (async () => {
-        try {
-            if (barcodeDetectorInst) {
-                const barcodes = await barcodeDetectorInst.detect(video);
-                if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                    prosesHasilScanTerbaca(barcodes[0].rawValue, barcodes[0].format);
-                    return;
-                }
-            } else if (typeof window.jsQR === 'function' && canvas) {
-                const w = video.videoWidth;
-                const h = video.videoHeight;
-                if (w > 0 && h > 0) {
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                    ctx.drawImage(video, 0, 0, w, h);
-                    const imgData = ctx.getImageData(0, 0, w, h);
-                    const code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
-                    if (code && code.data) {
-                        prosesHasilScanTerbaca(code.data, 'qr_code');
-                        return;
-                    }
-                }
-            }
-        } catch (err) {
-            // Lanjutkan loop pemindaian
-        }
-
-        if (streamKamera) {
-            rafScanId = requestAnimationFrame(loopDeteksiKamera);
-        }
-    })();
-}
-
-async function mulaiKameraScan() {
-    const label = document.getElementById('labelStatusKamera');
-    const video = document.getElementById('videoScanner');
-    const place = document.getElementById('placeholderKamera');
-    const overlay = document.getElementById('bingkaiScanOverlay');
-    const btnStart = document.getElementById('btnMulaiKamera');
-    const btnStop  = document.getElementById('btnStopKamera');
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        if (label) label.textContent = 'Kamera tidak didukung di browser ini';
-        return;
-    }
-
-    await initBarcodeDetectorIfSupported();
-
-    try {
-        streamKamera = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' } },
-            audio: false
-        });
-        if (video) {
-            video.srcObject = streamKamera;
-            video.classList.remove('hidden');
-            await video.play();
-        }
-        if (place) place.classList.add('hidden');
-        if (overlay) overlay.classList.remove('hidden');
-        if (label) label.textContent = 'Kamera aktif memindai QR / Barcode';
-        if (btnStart) btnStart.disabled = true;
-        if (btnStop) btnStop.disabled = false;
-
-        if (rafScanId) cancelAnimationFrame(rafScanId);
-        rafScanId = requestAnimationFrame(loopDeteksiKamera);
-    } catch (err) {
-        if (label) label.textContent = 'Izin kamera ditolak atau tidak tersedia';
-    }
-}
-
-function hentikanKameraScan() {
-    const label = document.getElementById('labelStatusKamera');
-    const video = document.getElementById('videoScanner');
-    const place = document.getElementById('placeholderKamera');
-    const overlay = document.getElementById('bingkaiScanOverlay');
-    const btnStart = document.getElementById('btnMulaiKamera');
-    const btnStop  = document.getElementById('btnStopKamera');
-
-    if (rafScanId) {
-        cancelAnimationFrame(rafScanId);
-        rafScanId = null;
-    }
-    if (streamKamera) {
-        streamKamera.getTracks().forEach(t => t.stop());
-        streamKamera = null;
-    }
-    if (video) {
-        video.pause();
-        video.srcObject = null;
-        video.classList.add('hidden');
-    }
-    if (overlay) overlay.classList.add('hidden');
-    if (place) place.classList.remove('hidden');
-    if (label) label.textContent = 'Kamera siap digunakan';
-    if (btnStart) btnStart.disabled = false;
-    if (btnStop) btnStop.disabled = true;
-}
-
-function isiCepatNim(nim) {
-    const inp = document.getElementById('inputScanCepat');
-    const last = document.getElementById('hasilScanTerakhir');
-    if (inp) {
-        inp.value = nim;
-        inp.focus();
-    }
-    if (last) {
-        last.textContent = nim;
-    }
-}
-
-function gambarQrAcara() {
+function renderQrDariData(data) {
     const box = document.getElementById('qrCodeAsliBox');
-    if (!box || typeof window.QRCode !== 'function') return;
+    const lblCode = document.getElementById('labelKodeQrAktif');
+    const linkForm = document.getElementById('linkBukaFormQr');
+    if (!box || typeof window.QRCode !== 'function' || !data || !data.payload) return;
 
     box.innerHTML = '';
-    const payload = <?= json_encode($payloadQrAcara, JSON_UNESCAPED_UNICODE) ?>;
-
     new QRCode(box, {
-        text: payload,
+        text: String(data.payload),
         width: 164,
         height: 164,
         colorDark: '#0f172a',
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.M
     });
+
+    if (lblCode && data.code_label) {
+        lblCode.textContent = String(data.code_label);
+    }
+    if (linkForm && data.payload) {
+        linkForm.href = String(data.payload);
+    }
+}
+
+function updateTampilanCountdown(sisaDetik) {
+    const sec = Math.max(1, Number(sisaDetik) || QR_INTERVAL_SEC);
+    const badge = document.getElementById('badgeCountdownQr');
+    const timer = document.getElementById('labelTimerQr');
+    if (badge) badge.textContent = `Berganti dalam ${sec}d`;
+    if (timer) timer.textContent = `Perubahan berikutnya: ${sec} detik`;
+}
+
+async function sinkronkanQrKeServer() {
+    if (!ACARA_ID_AKTIF) return;
+    try {
+        const res = await fetch(`ruang_absensi.php?acara_id=${ACARA_ID_AKTIF}&ajax_qr=1&_=${Date.now()}`, {
+            cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && json.payload) {
+            const slotBerubah = Number(json.slot) !== Number(qrDataAktif.slot);
+            qrDataAktif = json;
+            if (slotBerubah) {
+                renderQrDariData(qrDataAktif);
+            }
+            updateTampilanCountdown(json.remaining_sec);
+        }
+    } catch (e) {
+        // Pertahankan tampilan saat koneksi sesaat terputus
+    }
+}
+
+function mulaiRotasiQr5Detik() {
+    if (!ACARA_ID_AKTIF) return;
+    renderQrDariData(qrDataAktif);
+    updateTampilanCountdown(qrDataAktif.remaining_sec);
+
+    if (qrTimerHandle) clearInterval(qrTimerHandle);
+    qrTimerHandle = setInterval(() => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const rem = QR_INTERVAL_SEC - (nowSec % QR_INTERVAL_SEC);
+        updateTampilanCountdown(rem);
+
+        if (rem === QR_INTERVAL_SEC) {
+            sinkronkanQrKeServer();
+        }
+    }, 1000);
+}
+
+async function salinLinkQrAcara() {
+    const url = qrDataAktif && qrDataAktif.payload ? String(qrDataAktif.payload) : '';
+    const statusEl = document.getElementById('statusSalinLink');
+    if (!url) return;
+
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(url);
+        }
+        if (statusEl) {
+            statusEl.textContent = 'Link form aktif tersalin';
+            setTimeout(() => { statusEl.textContent = ''; }, 2500);
+        }
+    } catch (e) {
+        if (statusEl) {
+            statusEl.textContent = 'Salin manual dari tombol Buka Form Peserta';
+            setTimeout(() => { statusEl.textContent = ''; }, 3000);
+        }
+    }
+}
+
+function isiCepatNim(nim) {
+    const inp = document.getElementById('inputScanCepat');
+    if (inp) {
+        inp.value = nim;
+        inp.focus();
+    }
 }
 
 function unduhQrAcara() {
@@ -1510,9 +1512,124 @@ function unduhQrAcara() {
 
     if (!dataUrl) return;
     const link = document.createElement('a');
-    link.download = 'qr-<?= htmlspecialchars(strtolower($kodeAcaraBadge), ENT_QUOTES, 'UTF-8') ?>.png';
+    const slotTag = qrDataAktif && qrDataAktif.slot ? `-s${qrDataAktif.slot}` : '';
+    link.download = 'qr-<?= htmlspecialchars(strtolower($kodeAcaraBadge), ENT_QUOTES, 'UTF-8') ?>' + slotTag + '.png';
     link.href = dataUrl;
     link.click();
+}
+
+function ambilDataTabelDaftarHadir() {
+    const rows = document.querySelectorAll('#tabelDaftarHadirAcara tbody tr.dh-row');
+    const list = [];
+    rows.forEach((tr, index) => {
+        if (tr.style.display === 'none') return;
+        const tds = tr.querySelectorAll('td');
+        if (tds.length < 7) return;
+        const hasTtd = tds[6].querySelector('button') !== null;
+        list.push({
+            no: index + 1,
+            nimId: tds[1].textContent.trim(),
+            nama: tds[2].textContent.trim(),
+            instansi: tds[3].textContent.trim(),
+            metode: tds[4].textContent.trim(),
+            waktu: tds[5].textContent.trim(),
+            ttd: hasTtd ? 'Ada' : '-'
+        });
+    });
+    return list;
+}
+
+function escHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+// Masuk ke halaman print browser agar pengguna bisa pilih Print atau Simpan PDF
+function bukaHalamanPrintPdf() {
+    gantiTabRuang('daftar');
+    setTimeout(() => {
+        window.print();
+    }, 120);
+}
+
+// Download Excel (.XLS) ber-style via data URI HTML table (tidak diblokir browser)
+function downloadExcelBerstyle() {
+    const dataRows = ambilDataTabelDaftarHadir();
+    const fileName = 'daftar-hadir-<?= htmlspecialchars(strtolower($kodeAcaraBadge), ENT_QUOTES, 'UTF-8') ?>.xls';
+
+    const bodyRowsHtml = dataRows.length > 0
+        ? dataRows.map((r, idx) => {
+            const bg = idx % 2 === 1 ? '#f0fdf4' : '#ffffff';
+            return `<tr style="background:${bg};">
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:center;">${r.no}</td>
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;mso-number-format:'\\@';">${escHtml(r.nimId)}</td>
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;color:#0f172a;">${escHtml(r.nama)}</td>
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;color:#334155;">${escHtml(r.instansi)}</td>
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:center;">${escHtml(r.metode)}</td>
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;">${escHtml(r.waktu)}</td>
+                <td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:center;">${escHtml(r.ttd)}</td>
+            </tr>`;
+        }).join('')
+        : `<tr>
+            <td colspan="7" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;font-style:italic;">
+                Belum ada peserta yang tercatat hadir pada acara ini.
+            </td>
+        </tr>`;
+
+    const htmlExcel = `<html xmlns:o="urn:schemas-microsoft-com:office:office"
+        xmlns:x="urn:schemas-microsoft-com:office:excel"
+        xmlns="http://www.w3.org/TR/REC-html40">
+    <head>
+        <meta charset="UTF-8">
+        <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>
+        <x:Name>Daftar Hadir</x:Name>
+        <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
+        </x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+    </head>
+    <body style="font-family:Calibri,Arial,sans-serif;">
+        <table style="border-collapse:collapse;width:100%;">
+            <tr>
+                <td colspan="7" style="font-size:15pt;font-weight:bold;color:#064e3b;padding:4px 0;">
+                    REKAP DAFTAR HADIR — HADIRA UNWAHAS
+                </td>
+            </tr>
+            <tr>
+                <td colspan="7" style="font-size:10.5pt;font-weight:bold;color:#1e293b;padding:2px 0;">
+                    Acara: ${escHtml(META_ACARA_EXPORT.judul)} (${escHtml(META_ACARA_EXPORT.kode)})
+                </td>
+            </tr>
+            <tr>
+                <td colspan="7" style="font-size:10pt;color:#475569;padding:2px 0 10px;">
+                    Tanggal: ${escHtml(META_ACARA_EXPORT.tanggal)} &nbsp;|&nbsp; Lokasi: ${escHtml(META_ACARA_EXPORT.lokasi)} &nbsp;|&nbsp; Total Hadir: ${dataRows.length}
+                </td>
+            </tr>
+            <thead>
+                <tr style="background:#047857;color:#ffffff;font-size:10pt;font-weight:bold;">
+                    <th style="border:1px solid #047857;padding:8px;text-align:center;">NO</th>
+                    <th style="border:1px solid #047857;padding:8px;text-align:left;">NIM / ID</th>
+                    <th style="border:1px solid #047857;padding:8px;text-align:left;">NAMA LENGKAP</th>
+                    <th style="border:1px solid #047857;padding:8px;text-align:left;">INSTANSI / PRODI</th>
+                    <th style="border:1px solid #047857;padding:8px;text-align:center;">METODE</th>
+                    <th style="border:1px solid #047857;padding:8px;text-align:left;">WAKTU CHECK-IN</th>
+                    <th style="border:1px solid #047857;padding:8px;text-align:center;">TTD</th>
+                </tr>
+            </thead>
+            <tbody style="font-size:10pt;">
+                ${bodyRowsHtml}
+            </tbody>
+        </table>
+    </body>
+    </html>`;
+
+    const link = document.createElement('a');
+    link.href = 'data:application/vnd.ms-excel;charset=utf-8,' + encodeURIComponent(htmlExcel);
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 }
 
 let ttdCtx = null;
@@ -1670,24 +1787,6 @@ function validasiPreviewDokumentasi(input) {
     });
 }
 
-function exportDaftarHadirCsv() {
-    const rows = document.querySelectorAll('#tabelDaftarHadirAcara tr');
-    if (!rows.length) return;
-    const lines = [];
-    rows.forEach(tr => {
-        const cols = Array.from(tr.querySelectorAll('th, td')).slice(0, 7);
-        const escaped = cols.map(c => '"' + c.textContent.trim().replace(/"/g, '""') + '"');
-        lines.push(escaped.join(','));
-    });
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'daftar-hadir-<?= htmlspecialchars(strtolower($kodeAcaraBadge), ENT_QUOTES, 'UTF-8') ?>.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-}
-
 (function initCariDaftarHadir() {
     const inp = document.getElementById('cariDaftarHadirTabel');
     const rows = document.querySelectorAll('#tabelDaftarHadirAcara tbody tr.dh-row');
@@ -1701,9 +1800,12 @@ function exportDaftarHadirCsv() {
     });
 })();
 
-window.addEventListener('beforeunload', hentikanKameraScan);
+window.addEventListener('beforeunload', function () {
+    if (qrTimerHandle) clearInterval(qrTimerHandle);
+});
+
 window.addEventListener('DOMContentLoaded', function () {
-    gambarQrAcara();
+    mulaiRotasiQr5Detik();
     initTtdCanvas();
 });
 </script>
