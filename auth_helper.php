@@ -33,6 +33,151 @@ function baseUrl(string $path = ''): string
     return $fullPath;
 }
 
+function isCurrentRequestHttps(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (!empty($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443)
+        || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
+}
+
+function getRememberSecretKey(?mysqli $koneksi = null): string
+{
+    $dbName = '';
+    if ($koneksi instanceof mysqli) {
+        if ($resDb = mysqli_query($koneksi, "SELECT DATABASE() AS dbname")) {
+            if ($rowDb = mysqli_fetch_assoc($resDb)) {
+                $dbName = (string) ($rowDb['dbname'] ?? '');
+            }
+        }
+    }
+    return hash('sha256', 'HADIRA_UNWAHAS_REMEMBER_V1|' . __FILE__ . '|' . BASE_PATH . '|' . $dbName);
+}
+
+function setRememberCookie(array $user, ?mysqli $koneksi = null, int $days = 30): void
+{
+    $userId   = (int) ($user['id'] ?? 0);
+    $passHash = (string) ($user['password'] ?? '');
+    if ($userId <= 0 || $passHash === '') {
+        return;
+    }
+
+    $exp    = time() + (max(1, $days) * 86400);
+    $secret = getRememberSecretKey($koneksi);
+    // Ikatan ke user_id, exp, dan potongan hash password agar otomatis batal jika password berubah
+    $data   = $userId . '.' . $exp . '.' . substr(hash('sha256', $passHash), 0, 16);
+    $sig    = hash_hmac('sha256', $data, $secret);
+    $token  = base64_encode($data . '.' . $sig);
+
+    setcookie('hadira_remember_token', $token, [
+        'expires'  => $exp,
+        'path'     => '/',
+        'secure'   => isCurrentRequestHttps(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function clearRememberCookie(): void
+{
+    setcookie('hadira_remember_token', '', [
+        'expires'  => time() - 3600,
+        'path'     => '/',
+        'secure'   => isCurrentRequestHttps(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    unset($_COOKIE['hadira_remember_token']);
+}
+
+function restoreSessionFromRememberCookie(): void
+{
+    if (!empty($_SESSION['user_id']) && !empty($_SESSION['role'])) {
+        return;
+    }
+
+    $rawCookie = trim((string) ($_COOKIE['hadira_remember_token'] ?? ''));
+    if ($rawCookie === '') {
+        return;
+    }
+
+    $decoded = base64_decode($rawCookie, true);
+    if ($decoded === false) {
+        clearRememberCookie();
+        return;
+    }
+
+    $parts = explode('.', $decoded);
+    if (count($parts) !== 4) {
+        clearRememberCookie();
+        return;
+    }
+
+    [$userIdStr, $expStr, $pwDigest, $sig] = $parts;
+    $userId = (int) $userIdStr;
+    $exp    = (int) $expStr;
+
+    if ($userId <= 0 || $exp <= time() || $pwDigest === '' || $sig === '') {
+        clearRememberCookie();
+        return;
+    }
+
+    if (!isset($GLOBALS['koneksi']) || !($GLOBALS['koneksi'] instanceof mysqli)) {
+        $connPath = __DIR__ . '/koneksi.php';
+        if (is_file($connPath)) {
+            require_once $connPath;
+        }
+    }
+
+    $koneksi = $GLOBALS['koneksi'] ?? null;
+    if (!($koneksi instanceof mysqli)) {
+        return;
+    }
+
+    $stmt = mysqli_prepare(
+        $koneksi,
+        "SELECT id, name, email, nim_nik, role, password, is_active
+         FROM users
+         WHERE id = ?
+         LIMIT 1"
+    );
+    if (!$stmt) {
+        return;
+    }
+
+    mysqli_stmt_bind_param($stmt, 'i', $userId);
+    mysqli_stmt_execute($stmt);
+    $res  = mysqli_stmt_get_result($stmt);
+    $user = mysqli_fetch_assoc($res);
+    mysqli_stmt_close($stmt);
+
+    if (!$user || (int) ($user['is_active'] ?? 0) !== 1) {
+        clearRememberCookie();
+        return;
+    }
+
+    $expectedDigest = substr(hash('sha256', (string) ($user['password'] ?? '')), 0, 16);
+    if (!hash_equals($expectedDigest, $pwDigest)) {
+        clearRememberCookie();
+        return;
+    }
+
+    $dataToSign  = $userId . '.' . $exp . '.' . $pwDigest;
+    $expectedSig = hash_hmac('sha256', $dataToSign, getRememberSecretKey($koneksi));
+    if (!hash_equals($expectedSig, $sig)) {
+        clearRememberCookie();
+        return;
+    }
+
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int) $user['id'];
+    $_SESSION['name']    = $user['name'];
+    $_SESSION['email']   = $user['email'];
+    $_SESSION['nim_nik'] = $user['nim_nik'];
+    $_SESSION['role']    = $user['role'];
+}
+
+restoreSessionFromRememberCookie();
+
 function redirectByRole(string $role): void
 {
     switch ($role) {

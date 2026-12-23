@@ -15,6 +15,8 @@ if (!empty($_SESSION['user_id'])) {
     }
 }
 
+clearRememberCookie();
+
 $_SESSION = [];
 
 if (ini_get('session.use_cookies')) {

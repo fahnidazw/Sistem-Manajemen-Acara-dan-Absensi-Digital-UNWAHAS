@@ -12,6 +12,27 @@ $subLabel  = 'Rekapitulasi pendaftaran, kehadiran per acara & sesi, serta ekspor
 
 $filterAcaraId = (int) ($_GET['acara_id'] ?? 0);
 $filterSesiId  = (int) ($_GET['sesi_id'] ?? 0);
+$filterPeriode = (string) ($_GET['periode'] ?? 'semua');
+
+$allowedPeriodes = ['semua', 'hari_ini', '7_hari', '1_bulan'];
+if (!in_array($filterPeriode, $allowedPeriodes, true)) {
+    $filterPeriode = 'semua';
+}
+
+$periodeStartDate = null;
+$periodeLabel     = 'Semua Waktu';
+$todayStart       = date('Y-m-d 00:00:00');
+
+if ($filterPeriode === 'hari_ini') {
+    $periodeStartDate = $todayStart;
+    $periodeLabel     = 'Hari Ini (' . date('d M Y') . ')';
+} elseif ($filterPeriode === '7_hari') {
+    $periodeStartDate = date('Y-m-d 00:00:00', strtotime('-6 days'));
+    $periodeLabel     = '7 Hari Terakhir';
+} elseif ($filterPeriode === '1_bulan') {
+    $periodeStartDate = date('Y-m-d 00:00:00', strtotime('-1 month'));
+    $periodeLabel     = '1 Bulan Terakhir';
+}
 
 $daftarAcara = [];
 if ($resAc = mysqli_query($koneksi, "SELECT id, judul, lokasi, tanggal_mulai, status FROM acara ORDER BY tanggal_mulai DESC, id DESC")) {
@@ -43,8 +64,23 @@ if ($filterAcaraId > 0) {
     }
 }
 
-$rekapAcara = [];
-$whereAcaraSql = $filterAcaraId > 0 ? "WHERE a.id = " . $filterAcaraId : "";
+$rekapAcara  = [];
+$whereAcara  = [];
+$paramsAcara = [];
+$typesAcara  = '';
+
+if ($filterAcaraId > 0) {
+    $whereAcara[]  = "a.id = ?";
+    $paramsAcara[] = $filterAcaraId;
+    $typesAcara   .= 'i';
+}
+
+if ($periodeStartDate !== null) {
+    $whereAcara[]  = "a.tanggal_mulai >= ?";
+    $paramsAcara[] = $periodeStartDate;
+    $typesAcara   .= 's';
+}
+
 $sqlRekapAcara = "
     SELECT
         a.id,
@@ -69,16 +105,24 @@ $sqlRekapAcara = "
         LEFT JOIN absensi ab ON ab.sesi_absensi_id = sa.id
         GROUP BY sa.acara_id
     ) ab_rekap ON ab_rekap.acara_id = a.id
-    {$whereAcaraSql}
+    " . (!empty($whereAcara) ? "WHERE " . implode(' AND ', $whereAcara) : "") . "
     ORDER BY a.tanggal_mulai DESC, a.id DESC
 ";
-if ($resRekap = mysqli_query($koneksi, $sqlRekapAcara)) {
+
+$stmtRekapAcara = mysqli_prepare($koneksi, $sqlRekapAcara);
+if ($stmtRekapAcara) {
+    if (!empty($paramsAcara)) {
+        mysqli_stmt_bind_param($stmtRekapAcara, $typesAcara, ...$paramsAcara);
+    }
+    mysqli_stmt_execute($stmtRekapAcara);
+    $resRekap = mysqli_stmt_get_result($stmtRekapAcara);
     while ($rk = mysqli_fetch_assoc($resRekap)) {
         $rekapAcara[] = $rk;
     }
+    mysqli_stmt_close($stmtRekapAcara);
 }
 
-$rekapSesi = [];
+$rekapSesi  = [];
 $whereSesi  = [];
 $paramsSesi = [];
 $typesSesi  = '';
@@ -93,6 +137,12 @@ if ($filterSesiId > 0) {
     $whereSesi[]  = "sa.id = ?";
     $paramsSesi[] = $filterSesiId;
     $typesSesi   .= 'i';
+}
+
+if ($periodeStartDate !== null) {
+    $whereSesi[]  = "COALESCE(sa.waktu_buka, a.tanggal_mulai) >= ?";
+    $paramsSesi[] = $periodeStartDate;
+    $typesSesi   .= 's';
 }
 
 $sqlRekapSesi = "
@@ -288,7 +338,7 @@ function renderLaporanRekapHtml(
     return $html;
 }
 
-$filterParts = [];
+$filterParts = [$periodeLabel];
 if ($filterAcaraId > 0) {
     foreach ($daftarAcara as $acOpt) {
         if ((int) $acOpt['id'] === $filterAcaraId) {
@@ -305,9 +355,12 @@ if ($filterSesiId > 0) {
         }
     }
 }
-$filterLabel = !empty($filterParts) ? implode(' • ', $filterParts) : 'Semua Acara & Semua Sesi';
+$filterLabel = implode(' • ', $filterParts);
 
 $baseExportParams = [];
+if ($filterPeriode !== 'semua') {
+    $baseExportParams['periode'] = $filterPeriode;
+}
 if ($filterAcaraId > 0) {
     $baseExportParams['acara_id'] = $filterAcaraId;
 }
@@ -319,7 +372,7 @@ $excelUrl = '?' . http_build_query(array_merge($baseExportParams, ['export' => '
 $printUrl = '?' . http_build_query(array_merge($baseExportParams, ['print_view' => '1']));
 
 if (isset($_GET['export']) && $_GET['export'] === 'excel') {
-    $filename = 'laporan_rekap_kehadiran_unwahas_' . date('Ymd_His') . '.xls';
+    $filename = 'laporan_rekap_kehadiran_unwahas_' . $filterPeriode . '_' . date('Ymd_His') . '.xls';
     header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Pragma: no-cache');
@@ -371,7 +424,7 @@ require_once __DIR__ . '/../header.php';
         <div class="min-w-0">
             <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-800">
                 <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-                Laporan &amp; Rekap • HadirAcara UNWAHAS
+                Laporan &amp; Rekap • <?= htmlspecialchars($periodeLabel, ENT_QUOTES, 'UTF-8') ?>
             </div>
             <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 break-words">
                 Laporan &amp; Rekap Kehadiran Peserta
@@ -437,43 +490,82 @@ require_once __DIR__ . '/../header.php';
 
 <!-- FILTER PARAMETER LAPORAN -->
 <div class="bg-white rounded-2xl border border-slate-200/90 p-4 mb-5 shadow-2xs">
-    <form method="GET" action="laporan.php" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div class="md:col-span-5">
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Acara</label>
-            <select name="acara_id" onchange="this.form.submit()"
-                    class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-                <option value="0">Semua Acara</option>
-                <?php foreach ($daftarAcara as $ac): ?>
-                    <option value="<?= (int) $ac['id'] ?>" <?= (int) $ac['id'] === $filterAcaraId ? 'selected' : '' ?>>
-                        <?= htmlspecialchars($ac['judul'], ENT_QUOTES, 'UTF-8') ?> (<?= !empty($ac['tanggal_mulai']) ? date('d M Y', strtotime($ac['tanggal_mulai'])) : '-' ?>)
-                    </option>
+    <form method="GET" action="laporan.php" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Periode Cetak &amp; Rekap</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <?php
+                $periodeChips = [
+                    'semua'   => 'Semua Waktu',
+                    'hari_ini'=> 'Hari Ini',
+                    '7_hari'  => '7 Hari',
+                    '1_bulan' => '1 Bulan',
+                ];
+                foreach ($periodeChips as $pKey => $pText):
+                    $isActivePeriode = ($filterPeriode === $pKey);
+                    $chipQuery = [];
+                    if ($pKey !== 'semua') $chipQuery['periode'] = $pKey;
+                    if ($filterAcaraId > 0) $chipQuery['acara_id'] = $filterAcaraId;
+                    if ($filterSesiId > 0) $chipQuery['sesi_id'] = $filterSesiId;
+                    $chipHref = 'laporan.php' . (!empty($chipQuery) ? '?' . http_build_query($chipQuery) : '');
+                ?>
+                    <a href="<?= htmlspecialchars($chipHref, ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl text-xs font-bold border transition <?= $isActivePeriode ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-200' ?>">
+                        <?= htmlspecialchars($pText, ENT_QUOTES, 'UTF-8') ?>
+                    </a>
                 <?php endforeach; ?>
-            </select>
+            </div>
         </div>
 
-        <div class="md:col-span-5">
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Sesi Absensi</label>
-            <select name="sesi_id" onchange="this.form.submit()"
-                    class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-                <option value="0">Semua Sesi</option>
-                <?php foreach ($daftarSesi as $ss): ?>
-                    <option value="<?= (int) $ss['id'] ?>" <?= (int) $ss['id'] === $filterSesiId ? 'selected' : '' ?>>
-                        <?= htmlspecialchars($ss['nama_sesi'], ENT_QUOTES, 'UTF-8') ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div class="md:col-span-3">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Rentang Waktu</label>
+                <select name="periode" onchange="this.form.submit()"
+                        class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                    <option value="semua" <?= $filterPeriode === 'semua' ? 'selected' : '' ?>>Semua Waktu</option>
+                    <option value="hari_ini" <?= $filterPeriode === 'hari_ini' ? 'selected' : '' ?>>Hari Ini</option>
+                    <option value="7_hari" <?= $filterPeriode === '7_hari' ? 'selected' : '' ?>>7 Hari Terakhir</option>
+                    <option value="1_bulan" <?= $filterPeriode === '1_bulan' ? 'selected' : '' ?>>1 Bulan Terakhir</option>
+                </select>
+            </div>
 
-        <div class="md:col-span-2">
-            <a href="laporan.php"
-               class="block w-full text-center px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
-                Reset Filter
-            </a>
+            <div class="md:col-span-4">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Acara</label>
+                <select name="acara_id" onchange="this.form.submit()"
+                        class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                    <option value="0">Semua Acara</option>
+                    <?php foreach ($daftarAcara as $ac): ?>
+                        <option value="<?= (int) $ac['id'] ?>" <?= (int) $ac['id'] === $filterAcaraId ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($ac['judul'], ENT_QUOTES, 'UTF-8') ?> (<?= !empty($ac['tanggal_mulai']) ? date('d M Y', strtotime($ac['tanggal_mulai'])) : '-' ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="md:col-span-3">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Sesi Absensi</label>
+                <select name="sesi_id" onchange="this.form.submit()"
+                        class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                    <option value="0">Semua Sesi</option>
+                    <?php foreach ($daftarSesi as $ss): ?>
+                        <option value="<?= (int) $ss['id'] ?>" <?= (int) $ss['id'] === $filterSesiId ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($ss['nama_sesi'], ENT_QUOTES, 'UTF-8') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="md:col-span-2">
+                <a href="laporan.php"
+                   class="block w-full text-center px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                    Reset Filter
+                </a>
+            </div>
         </div>
     </form>
 </div>
 
-<!-- RINGKASAN PER ACARA (TABEL) + GRAFIK HORIZONTAL -->
+<!-- RINGKASAN PER ACARA (TABEL) + GRAFIK -->
 <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 mb-5 items-start">
     <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
         <div class="mb-3">
@@ -495,7 +587,7 @@ require_once __DIR__ . '/../header.php';
                     <tbody class="divide-y divide-slate-100">
                         <?php if (empty($rekapAcara)): ?>
                             <tr>
-                                <td colspan="4" class="py-6 px-3 text-center text-slate-500">Belum ada data rekap acara.</td>
+                                <td colspan="4" class="py-6 px-3 text-center text-slate-500">Belum ada data rekap acara untuk periode ini.</td>
                             </tr>
                         <?php else: ?>
                             <?php foreach ($rekapAcara as $rkItem): ?>
@@ -545,7 +637,7 @@ require_once __DIR__ . '/../header.php';
     </div>
 </div>
 
-<!-- REKAP KEHADIRAN PER SESI ABSENSI (TAMPILAN KARTU GRID, BEDA DARI TABEL) -->
+<!-- REKAP KEHADIRAN PER SESI ABSENSI -->
 <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-2xs">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
         <div>
@@ -630,6 +722,15 @@ document.addEventListener('click', function (e) {
     }
 });
 
+function filterRekapSesi() {
+    const input = document.getElementById('cariRekapSesi');
+    const q = (input ? input.value : '').trim().toLowerCase();
+    document.querySelectorAll('#gridRekapSesi .sesi-rekap-card').forEach(card => {
+        const match = !q || card.textContent.toLowerCase().includes(q);
+        card.classList.toggle('hidden', !match);
+    });
+}
+
 (function initLaporanChart() {
     const canvas = document.getElementById('chartLaporanKehadiran');
     if (!canvas || typeof Chart === 'undefined') return;
@@ -650,58 +751,42 @@ document.addEventListener('click', function (e) {
                 {
                     label: 'Terdaftar',
                     data: terdaftar.length ? terdaftar : [0],
-                    backgroundColor: '#cbd5e1',
-                    borderRadius: 4,
-                    maxBarThickness: 12
+                    backgroundColor: 'rgba(148, 163, 184, 0.7)',
+                    borderColor: 'rgb(100, 116, 139)',
+                    borderWidth: 1,
+                    borderRadius: 6
                 },
                 {
                     label: 'Hadir',
                     data: hadir.length ? hadir : [0],
-                    backgroundColor: '#059669',
-                    borderRadius: 4,
-                    maxBarThickness: 12
+                    backgroundColor: 'rgba(5, 150, 105, 0.85)',
+                    borderColor: 'rgb(4, 120, 87)',
+                    borderWidth: 1,
+                    borderRadius: 6
                 }
             ]
         },
         options: {
-            indexAxis: 'y',
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: {
-                    position: 'top',
-                    align: 'end',
+                    position: 'bottom',
                     labels: {
-                        boxWidth: 11,
-                        boxHeight: 11,
-                        useBorderRadius: true,
-                        borderRadius: 3,
-                        font: { size: 11, weight: '600' }
+                        boxWidth: 12,
+                        font: { size: 11 }
                     }
                 }
             },
             scales: {
-                x: {
-                    beginAtZero: true,
-                    ticks: { precision: 0, font: { size: 10.5 } },
-                    grid: { color: '#f1f5f9' }
-                },
                 y: {
-                    ticks: { font: { size: 10.5, weight: '600' }, color: '#334155' },
-                    grid: { display: false }
+                    beginAtZero: true,
+                    ticks: { precision: 0 }
                 }
             }
         }
     });
 })();
-
-function filterRekapSesi() {
-    const q = (document.getElementById('cariRekapSesi')?.value || '').toLowerCase();
-    const cards = document.querySelectorAll('#gridRekapSesi .sesi-rekap-card');
-    cards.forEach(card => {
-        card.style.display = card.textContent.toLowerCase().includes(q) ? '' : 'none';
-    });
-}
 </script>
 
 <?php require_once __DIR__ . '/../footer.php'; ?>

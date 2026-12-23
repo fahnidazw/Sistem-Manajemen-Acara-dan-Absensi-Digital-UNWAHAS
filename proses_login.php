@@ -9,6 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $loginId  = trim($_POST['login_id'] ?? '');
 $password = $_POST['password'] ?? '';
+$remember = !empty($_POST['remember']) && (string) $_POST['remember'] === '1';
 
 if ($loginId === '' || $password === '') {
     header('Location: ' . baseUrl('login.php?error=kosong'));
@@ -38,6 +39,7 @@ if (!$user || !password_verify($password, $user['password'])) {
 }
 
 if ((int) $user['is_active'] !== 1) {
+    clearRememberCookie();
     header('Location: ' . baseUrl('login.php?error=nonaktif'));
     exit;
 }
@@ -48,6 +50,12 @@ $_SESSION['name']    = $user['name'];
 $_SESSION['email']   = $user['email'];
 $_SESSION['nim_nik'] = $user['nim_nik'];
 $_SESSION['role']    = $user['role'];
+
+if ($remember) {
+    setRememberCookie($user, $koneksi, 30);
+} else {
+    clearRememberCookie();
+}
 
 $ip = $_SERVER['REMOTE_ADDR'] ?? null;
 $logSql = "INSERT INTO log_aktivitas (user_id, aksi, deskripsi, ip_address) VALUES (?, 'LOGIN', 'Pengguna berhasil login ke sistem', ?)";

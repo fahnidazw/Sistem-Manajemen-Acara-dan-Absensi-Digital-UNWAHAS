@@ -17,6 +17,14 @@ $errorKey  = $_GET['error'] ?? '';
 $errorMsg  = $messages[$errorKey] ?? '';
 $loggedOut = isset($_GET['logout']);
 
+// Ambil ID login terakhir jika sebelumnya memilih "Ingat saya"
+$rememberedLoginId = '';
+$isRememberChecked = false;
+if (!empty($_COOKIE['hadira_remember_id'])) {
+    $rememberedLoginId = trim((string) $_COOKIE['hadira_remember_id']);
+    $isRememberChecked = ($rememberedLoginId !== '');
+}
+
 $logoUnwahasUrl = htmlspecialchars(baseUrl('asset/img/Unwahas.png'), ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
@@ -241,12 +249,13 @@ $logoUnwahasUrl = htmlspecialchars(baseUrl('asset/img/Unwahas.png'), ENT_QUOTES,
             </p>
         </div>
 
-        <form action="<?= htmlspecialchars(baseUrl('proses_login.php'), ENT_QUOTES, 'UTF-8') ?>" method="POST" class="space-y-4">
+        <form id="loginForm" action="<?= htmlspecialchars(baseUrl('proses_login.php'), ENT_QUOTES, 'UTF-8') ?>" method="POST" class="space-y-4">
             <div>
                 <label for="login_id" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">
                     Email atau NIM / NIK
                 </label>
                 <input type="text" id="login_id" name="login_id" required autofocus
+                       value="<?= htmlspecialchars($rememberedLoginId, ENT_QUOTES, 'UTF-8') ?>"
                        placeholder="contoh: 210101001 atau nama@unwahas.ac.id"
                        class="w-full px-4 py-3 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 transition">
             </div>
@@ -276,6 +285,7 @@ $logoUnwahasUrl = htmlspecialchars(baseUrl('asset/img/Unwahas.png'), ENT_QUOTES,
             <div class="flex items-center justify-between pt-0.5">
                 <label class="inline-flex items-center gap-2 cursor-pointer select-none">
                     <input type="checkbox" name="remember" id="remember" value="1"
+                           <?= $isRememberChecked ? 'checked' : '' ?>
                            class="w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 cursor-pointer">
                     <span class="text-xs sm:text-sm text-slate-600 font-medium">Ingat saya</span>
                 </label>
@@ -347,6 +357,26 @@ if (modalEl) {
 
     stage.addEventListener('mouseleave', () => {
         logoImg.style.transform = '';
+    });
+})();
+
+// Simpan/hapus cookie ID login saat form disubmit sesuai status "Ingat saya"
+(function initRememberMeCookie() {
+    const form = document.getElementById('loginForm');
+    const loginInput = document.getElementById('login_id');
+    const rememberCheckbox = document.getElementById('remember');
+    if (!form || !loginInput || !rememberCheckbox) return;
+
+    form.addEventListener('submit', function () {
+        const isHttps = window.location.protocol === 'https:';
+        const secureAttr = isHttps ? '; Secure' : '';
+        if (rememberCheckbox.checked && loginInput.value.trim() !== '') {
+            const val = encodeURIComponent(loginInput.value.trim());
+            const maxAge = 60 * 60 * 24 * 30; // 30 hari
+            document.cookie = `hadira_remember_id=${val}; max-age=${maxAge}; path=/; SameSite=Lax${secureAttr}`;
+        } else {
+            document.cookie = `hadira_remember_id=; max-age=0; path=/; SameSite=Lax${secureAttr}`;
+        }
     });
 })();
 </script>
