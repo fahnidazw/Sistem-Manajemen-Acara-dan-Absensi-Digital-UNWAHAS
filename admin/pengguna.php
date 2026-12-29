@@ -1,1380 +1,842 @@
 <?php
+ini_set('display_errors', '1');
+error_reporting(E_ALL);
+
 require_once __DIR__ . '/../koneksi.php';
 require_once __DIR__ . '/../auth_helper.php';
 requireRole(['admin']);
 
-$pageTitle = 'Kelola Akun Pengguna';
+$pageTitle = 'Kelola Akun';
 $activeNav = 'pengguna';
-$subLabel  = 'Manajemen akun admin, petugas scan, dan peserta HadirAcara UNWAHAS';
+$subLabel  = 'Manajemen akun administrator sistem (login wajib email, role mutlak admin)';
 
-$adminId = (int) ($_SESSION['user_id'] ?? 0);
-$flash   = null;
+$qSearch = trim((string) ($_GET['q'] ?? ''));
+$perPage = 15;
+$page    = max(1, (int) ($_GET['page'] ?? 1));
 
-$allowedRoles = ['admin', 'petugas', 'peserta'];
-
-function catatLogAkun(mysqli $koneksi, int $userId, string $aksi, string $deskripsi): void
+function kolomAdaPengguna(mysqli $koneksi, string $table, string $column): bool
 {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
-
-    $stmt = mysqli_prepare(
-        $koneksi,
-        "INSERT INTO log_aktivitas (user_id, aksi, deskripsi, ip_address) VALUES (?, ?, ?, ?)"
-    );
-
-    if ($stmt) {
-        mysqli_stmt_bind_param($stmt, 'isss', $userId, $aksi, $deskripsi, $ip);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-    }
+    $tEsc = mysqli_real_escape_string($koneksi, $table);
+    $cEsc = mysqli_real_escape_string($koneksi, $column);
+    $res  = mysqli_query($koneksi, "SHOW COLUMNS FROM `{$tEsc}` LIKE '{$cEsc}'");
+    return $res && mysqli_num_rows($res) > 0;
 }
 
-function deteksiKolomUsers(mysqli $koneksi): array
+function tipeKolomStatus(mysqli $koneksi, string $table, string $column): string
 {
-    $cols = [];
-
-    if ($res = mysqli_query($koneksi, "SHOW COLUMNS FROM users")) {
-        while ($c = mysqli_fetch_assoc($res)) {
-            $cols[$c['Field']] = true;
-        }
+    $tEsc = mysqli_real_escape_string($koneksi, $table);
+    $cEsc = mysqli_real_escape_string($koneksi, $column);
+    $res  = mysqli_query($koneksi, "SHOW COLUMNS FROM `{$tEsc}` LIKE '{$cEsc}'");
+    if ($res && $row = mysqli_fetch_assoc($res)) {
+        return strtolower((string) ($row['Type'] ?? ''));
     }
-
-    return [
-        'has_fakultas'   => isset($cols['fakultas']),
-        'has_is_active'  => isset($cols['is_active']),
-        'has_created_at' => isset($cols['created_at']),
-    ];
+    return '';
 }
 
-$metaUsers = deteksiKolomUsers($koneksi);
+function normalisasiStatusDb(string $inputStatus, string $colType): int|string
+{
+    $s          = strtolower(trim($inputStatus));
+    $isNonaktif = in_array($s, ['nonaktif', 'non-aktif', 'non_aktif', 'inactive', 'blokir', '0', 'false'], true);
 
-/* =====================================
-   PROSES FORM
-===================================== */
+    if (str_contains($colType, 'int') || str_contains($colType, 'tinyint') || str_contains($colType, 'bit')) {
+        return $isNonaktif ? 0 : 1;
+    }
+
+    return $isNonaktif ? 'nonaktif' : 'aktif';
+}
+
+function statusAdalahNonaktif($rawVal): bool
+{
+    if (is_bool($rawVal)) {
+        return !$rawVal;
+    }
+    if (is_numeric($rawVal)) {
+        return (int) $rawVal === 0;
+    }
+    $s = strtolower(trim((string) $rawVal));
+    return in_array($s, ['nonaktif', 'non-aktif', 'non_aktif', 'inactive', 'blokir', 'disabled', '0', 'false'], true);
+}
+
+$colNama   = kolomAdaPengguna($koneksi, 'users', 'name') ? 'name' : (kolomAdaPengguna($koneksi, 'users', 'nama') ? 'nama' : 'name');
+$colEmail  = kolomAdaPengguna($koneksi, 'users', 'email') ? 'email' : (kolomAdaPengguna($koneksi, 'users', 'username') ? 'username' : 'email');
+$colNimNik = kolomAdaPengguna($koneksi, 'users', 'nim_nik') ? 'nim_nik' : '';
+$colRole   = kolomAdaPengguna($koneksi, 'users', 'role') ? 'role' : '';
+$colPass   = kolomAdaPengguna($koneksi, 'users', 'password') ? 'password' : '';
+
+$colStatus = '';
+foreach (['status', 'is_active', 'aktif'] as $candSt) {
+    if (kolomAdaPengguna($koneksi, 'users', $candSt)) {
+        $colStatus = $candSt;
+        break;
+    }
+}
+$statusColType = $colStatus !== '' ? tipeKolomStatus($koneksi, 'users', $colStatus) : '';
+
+$flash = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $act = $_POST['act'] ?? '';
 
-    $aksi = $_POST['aksi'] ?? '';
-
-    if ($aksi === 'simpan_akun') {
-
-        $targetId = (int) ($_POST['user_id'] ?? 0);
-        $name     = trim($_POST['name'] ?? '');
-        $nimNik   = trim($_POST['nim_nik'] ?? '');
-        $email    = trim($_POST['email'] ?? '');
-        $fakultas = trim($_POST['fakultas'] ?? '');
-        $roleBaru = $_POST['role'] ?? 'peserta';
+    if ($act === 'simpan_pengguna') {
+        $editId   = (int) ($_POST['id'] ?? 0);
+        $nama     = trim((string) ($_POST['nama'] ?? ''));
+        $email    = strtolower(trim((string) ($_POST['email'] ?? '')));
+        $nimNik   = trim((string) ($_POST['nim_nik'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
-        $isActive = isset($_POST['is_active']) ? 1 : 0;
 
-        if (!in_array($roleBaru, $allowedRoles, true)) {
-            $roleBaru = 'peserta';
-        }
+        // Role mutlak 'admin'
+        $roleDipakai = 'admin';
 
-        if ($name === '' || $email === '') {
-            $flash = [
-                'type' => 'error',
-                'text' => 'Nama lengkap dan email wajib diisi.'
-            ];
+        // Akun baru otomatis aktif; edit mengikuti pilihan status
+        $statusInput = ($editId <= 0) ? 'aktif' : (string) ($_POST['status'] ?? 'aktif');
+        $statusDbVal = normalisasiStatusDb($statusInput, $statusColType);
 
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $flash = [
-                'type' => 'error',
-                'text' => 'Format alamat email tidak valid.'
-            ];
+        // Cek duplikat email sebelum eksekusi query
+        $isDuplicate = false;
+        if ($email !== '') {
+            $sqlDup = ($editId > 0)
+                ? "SELECT id FROM users WHERE LOWER(`{$colEmail}`) = ? AND id <> ? LIMIT 1"
+                : "SELECT id FROM users WHERE LOWER(`{$colEmail}`) = ? LIMIT 1";
 
-        } elseif ($targetId <= 0 && strlen($password) < 6) {
-            $flash = [
-                'type' => 'error',
-                'text' => 'Password untuk akun baru minimal 6 karakter.'
-            ];
-
-        } elseif ($password !== '' && strlen($password) < 6) {
-            $flash = [
-                'type' => 'error',
-                'text' => 'Password baru minimal 6 karakter.'
-            ];
-
-        } else {
-
-            $stmtDup = mysqli_prepare(
-                $koneksi,
-                "SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1"
-            );
-
-            $dupRow = null;
-
+            $stmtDup = mysqli_prepare($koneksi, $sqlDup);
             if ($stmtDup) {
-                mysqli_stmt_bind_param($stmtDup, 'si', $email, $targetId);
+                if ($editId > 0) {
+                    mysqli_stmt_bind_param($stmtDup, 'si', $email, $editId);
+                } else {
+                    mysqli_stmt_bind_param($stmtDup, 's', $email);
+                }
                 mysqli_stmt_execute($stmtDup);
-                $dupRow = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtDup)) ?: null;
+                $resDup = mysqli_stmt_get_result($stmtDup);
+                if ($resDup && mysqli_num_rows($resDup) > 0) {
+                    $isDuplicate = true;
+                }
                 mysqli_stmt_close($stmtDup);
             }
+        }
 
-            if ($dupRow) {
+        if ($nama === '') {
+            $flash = [
+                'type'  => 'error',
+                'title' => 'Data Belum Lengkap',
+                'msg'   => 'Nama lengkap wajib diisi.',
+            ];
+        } elseif ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $flash = [
+                'type'  => 'error',
+                'title' => 'Email Tidak Valid',
+                'msg'   => 'Wajib memasukkan alamat email yang valid (tidak boleh username).',
+            ];
+        } elseif ($isDuplicate) {
+            $flash = [
+                'type'  => 'error',
+                'title' => 'Email Sudah Terdaftar',
+                'msg'   => 'Akun dengan email "' . $email . '" sudah terdaftar. Gunakan email lain.',
+            ];
+        } elseif ($editId <= 0 && $colPass !== '' && strlen($password) < 4) {
+            $flash = [
+                'type'  => 'error',
+                'title' => 'Password Terlalu Pendek',
+                'msg'   => 'Password akun baru minimal 4 karakter.',
+            ];
+        } else {
+            try {
+                if ($editId > 0) {
+                    $sets   = ["`{$colNama}` = ?", "`{$colEmail}` = ?"];
+                    $types  = "ss";
+                    $params = [$nama, $email];
 
-                $flash = [
-                    'type' => 'error',
-                    'text' => 'Email tersebut sudah digunakan oleh akun lain.'
-                ];
-
-            } else {
-
-                $nimVal = $nimNik !== '' ? $nimNik : null;
-                $fakVal = $fakultas !== '' ? $fakultas : null;
-
-                if ($targetId > 0) {
-
-                    $sets = [
-                        "name = ?",
-                        "nim_nik = ?",
-                        "email = ?",
-                        "role = ?"
-                    ];
-
-                    $params = [$name, $nimVal, $email, $roleBaru];
-                    $types  = 'ssss';
-
-                    if ($metaUsers['has_fakultas']) {
-                        $sets[] = "fakultas = ?";
-                        $params[] = $fakVal;
-                        $types .= 's';
+                    if ($colNimNik !== '') {
+                        $sets[]   = "`{$colNimNik}` = ?";
+                        $types   .= "s";
+                        $params[] = $nimNik;
                     }
-
-                    if ($metaUsers['has_is_active']) {
-                        $sets[] = "is_active = ?";
-                        $params[] = $isActive;
-                        $types .= 'i';
+                    if ($colRole !== '') {
+                        $sets[]   = "`{$colRole}` = ?";
+                        $types   .= "s";
+                        $params[] = $roleDipakai;
                     }
-
-                    if ($password !== '') {
-                        $sets[] = "password = ?";
+                    if ($colStatus !== '') {
+                        $sets[]   = "`{$colStatus}` = ?";
+                        $types   .= is_int($statusDbVal) ? "i" : "s";
+                        $params[] = $statusDbVal;
+                    }
+                    if ($colPass !== '' && $password !== '') {
+                        $sets[]   = "`{$colPass}` = ?";
+                        $types   .= "s";
                         $params[] = password_hash($password, PASSWORD_DEFAULT);
-                        $types .= 's';
                     }
 
-                    $params[] = $targetId;
-                    $types .= 'i';
+                    $types   .= "i";
+                    $params[] = $editId;
 
-                    $sqlUpd = "UPDATE users SET " . implode(', ', $sets) . " WHERE id = ?";
+                    $sqlUp  = "UPDATE users SET " . implode(", ", $sets) . " WHERE id = ?";
+                    $stmtUp = mysqli_prepare($koneksi, $sqlUp);
+                    if ($stmtUp) {
+                        mysqli_stmt_bind_param($stmtUp, $types, ...$params);
+                        $ok = mysqli_stmt_execute($stmtUp);
+                        mysqli_stmt_close($stmtUp);
 
-                    $stmtUpd = mysqli_prepare($koneksi, $sqlUpd);
-
-                    if ($stmtUpd) {
-
-                        mysqli_stmt_bind_param($stmtUpd, $types, ...$params);
-                        $ok = mysqli_stmt_execute($stmtUpd);
-                        mysqli_stmt_close($stmtUpd);
-
-                        if ($ok) {
-
-                            catatLogAkun(
-                                $koneksi,
-                                $adminId,
-                                'UPDATE_AKUN',
-                                "Memperbarui akun #{$targetId} ({$name} - {$roleBaru})"
-                            );
-
-                            $flash = [
-                                'type' => 'success',
-                                'text' => "Data akun {$name} berhasil diperbarui."
-                            ];
-
-                        } else {
-
-                            $flash = [
-                                'type' => 'error',
-                                'text' => 'Gagal memperbarui data akun.'
-                            ];
-                        }
+                        $flash = $ok
+                            ? ['type' => 'success', 'title' => 'Akun Diperbarui', 'msg' => 'Data dan status akun "' . $nama . '" berhasil disimpan.']
+                            : ['type' => 'error', 'title' => 'Gagal Memperbarui', 'msg' => 'Terjadi kesalahan saat memperbarui akun.'];
                     }
-
                 } else {
+                    $cols   = ["`{$colNama}`", "`{$colEmail}`"];
+                    $phs    = ["?", "?"];
+                    $types  = "ss";
+                    $params = [$nama, $email];
 
-                    $hashPass = password_hash($password, PASSWORD_DEFAULT);
-
-                    $colsSql = ['name', 'nim_nik', 'email', 'password', 'role'];
-                    $valsSql = ['?', '?', '?', '?', '?'];
-
-                    $params = [$name, $nimVal, $email, $hashPass, $roleBaru];
-                    $types  = 'sssss';
-
-                    if ($metaUsers['has_fakultas']) {
-                        $colsSql[] = 'fakultas';
-                        $valsSql[] = '?';
-                        $params[] = $fakVal;
-                        $types .= 's';
+                    if ($colNimNik !== '') {
+                        $cols[]   = "`{$colNimNik}`";
+                        $phs[]    = "?";
+                        $types   .= "s";
+                        $params[] = $nimNik;
+                    }
+                    if ($colRole !== '') {
+                        $cols[]   = "`{$colRole}`";
+                        $phs[]    = "?";
+                        $types   .= "s";
+                        $params[] = $roleDipakai;
+                    }
+                    if ($colStatus !== '') {
+                        $cols[]   = "`{$colStatus}`";
+                        $phs[]    = "?";
+                        $types   .= is_int($statusDbVal) ? "i" : "s";
+                        $params[] = $statusDbVal;
+                    }
+                    if ($colPass !== '') {
+                        $cols[]   = "`{$colPass}`";
+                        $phs[]    = "?";
+                        $types   .= "s";
+                        $params[] = password_hash($password, PASSWORD_DEFAULT);
                     }
 
-                    if ($metaUsers['has_is_active']) {
-                        $colsSql[] = 'is_active';
-                        $valsSql[] = '?';
-                        $params[] = $isActive;
-                        $types .= 'i';
-                    }
-
-                    $sqlIns = "INSERT INTO users (" .
-                        implode(', ', $colsSql) .
-                        ") VALUES (" .
-                        implode(', ', $valsSql) .
-                        ")";
-
+                    $sqlIns  = "INSERT INTO users (" . implode(", ", $cols) . ") VALUES (" . implode(", ", $phs) . ")";
                     $stmtIns = mysqli_prepare($koneksi, $sqlIns);
-
                     if ($stmtIns) {
-
                         mysqli_stmt_bind_param($stmtIns, $types, ...$params);
                         $ok = mysqli_stmt_execute($stmtIns);
                         mysqli_stmt_close($stmtIns);
 
-                        if ($ok) {
-
-                            catatLogAkun(
-                                $koneksi,
-                                $adminId,
-                                'CREATE_AKUN',
-                                "Menambah akun baru: {$name} ({$email}) role {$roleBaru}"
-                            );
-
-                            $flash = [
-                                'type' => 'success',
-                                'text' => "Akun baru {$name} berhasil ditambahkan."
-                            ];
-
-                        } else {
-
-                            $flash = [
-                                'type' => 'error',
-                                'text' => 'Gagal menambahkan akun baru.'
-                            ];
-                        }
+                        $flash = $ok
+                            ? ['type' => 'success', 'title' => 'Akun Ditambahkan', 'msg' => 'Akun admin "' . $nama . '" berhasil dibuat dengan status Aktif.']
+                            : ['type' => 'error', 'title' => 'Gagal Menambah', 'msg' => 'Terjadi kesalahan saat membuat akun baru.'];
                     }
                 }
-            }
-        }
-
-    } elseif ($aksi === 'quick_role') {
-
-        $targetId = (int) ($_POST['user_id'] ?? 0);
-        $roleBaru = $_POST['role'] ?? 'peserta';
-
-        if ($targetId > 0 && in_array($roleBaru, $allowedRoles, true)) {
-
-            if ($targetId === $adminId && $roleBaru !== 'admin') {
-
-                $flash = [
-                    'type' => 'warning',
-                    'text' => 'Kamu tidak dapat menurunkan role akun sendiri yang sedang aktif.'
-                ];
-
-            } else {
-
-                $stmt = mysqli_prepare(
-                    $koneksi,
-                    "UPDATE users SET role = ? WHERE id = ?"
-                );
-
-                if ($stmt) {
-
-                    mysqli_stmt_bind_param($stmt, 'si', $roleBaru, $targetId);
-                    $ok = mysqli_stmt_execute($stmt);
-                    mysqli_stmt_close($stmt);
-
-                    if ($ok) {
-
-                        catatLogAkun(
-                            $koneksi,
-                            $adminId,
-                            'ROLE_AKUN',
-                            "Mengubah role akun #{$targetId} menjadi {$roleBaru}"
-                        );
-
-                        $flash = [
-                            'type' => 'success',
-                            'text' => 'Role pengguna berhasil diperbarui.'
-                        ];
-                    }
-                }
-            }
-        }
-
-    } elseif ($aksi === 'toggle_aktif' && $metaUsers['has_is_active']) {
-
-        $targetId = (int) ($_POST['user_id'] ?? 0);
-        $newAktif = (int) ($_POST['new_aktif'] ?? 1) === 1 ? 1 : 0;
-
-        if ($targetId > 0) {
-
-            if ($targetId === $adminId && $newAktif === 0) {
-
-                $flash = [
-                    'type' => 'warning',
-                    'text' => 'Akun sendiri yang sedang login tidak dapat dinonaktifkan.'
-                ];
-
-            } else {
-
-                $stmt = mysqli_prepare(
-                    $koneksi,
-                    "UPDATE users SET is_active = ? WHERE id = ?"
-                );
-
-                if ($stmt) {
-
-                    mysqli_stmt_bind_param($stmt, 'ii', $newAktif, $targetId);
-                    $ok = mysqli_stmt_execute($stmt);
-                    mysqli_stmt_close($stmt);
-
-                    if ($ok) {
-
-                        $labelSt = $newAktif === 1 ? 'diaktifkan' : 'dinonaktifkan';
-
-                        catatLogAkun(
-                            $koneksi,
-                            $adminId,
-                            'STATUS_AKUN',
-                            "Akun #{$targetId} {$labelSt}"
-                        );
-
-                        $flash = [
-                            'type' => 'success',
-                            'text' => "Status akun berhasil {$labelSt}."
-                        ];
-                    }
-                }
-            }
-        }
-
-    } elseif ($aksi === 'reset_password') {
-
-        $targetId = (int) ($_POST['user_id'] ?? 0);
-        $passBaru = trim($_POST['pass_baru'] ?? '');
-
-        if ($targetId > 0 && strlen($passBaru) >= 6) {
-
-            $hashBaru = password_hash($passBaru, PASSWORD_DEFAULT);
-
-            $stmt = mysqli_prepare(
-                $koneksi,
-                "UPDATE users SET password = ? WHERE id = ?"
-            );
-
-            if ($stmt) {
-
-                mysqli_stmt_bind_param($stmt, 'si', $hashBaru, $targetId);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-
-                if ($ok) {
-
-                    catatLogAkun(
-                        $koneksi,
-                        $adminId,
-                        'RESET_PASSWORD',
-                        "Mereset password akun #{$targetId}"
-                    );
-
+            } catch (mysqli_sql_exception $e) {
+                if ((int) $e->getCode() === 1062) {
                     $flash = [
-                        'type' => 'success',
-                        'text' => "Password untuk akun #{$targetId} berhasil direset."
+                        'type'  => 'error',
+                        'title' => 'Email Sudah Terdaftar',
+                        'msg'   => 'Email "' . $email . '" sudah terdaftar di sistem.',
                     ];
-                }
-            }
-
-        } else {
-
-            $flash = [
-                'type' => 'error',
-                'text' => 'Password reset minimal 6 karakter.'
-            ];
-        }
-
-    } elseif ($aksi === 'hapus_akun') {
-
-        $targetId = (int) ($_POST['user_id'] ?? 0);
-
-        if ($targetId <= 0) {
-
-            $flash = [
-                'type' => 'error',
-                'text' => 'ID akun tidak valid.'
-            ];
-
-        } elseif ($targetId === $adminId) {
-
-            $flash = [
-                'type' => 'warning',
-                'text' => 'Kamu tidak dapat menghapus akun sendiri yang sedang digunakan.'
-            ];
-
-        } else {
-
-            $stmt = mysqli_prepare(
-                $koneksi,
-                "DELETE FROM users WHERE id = ?"
-            );
-
-            if ($stmt) {
-
-                mysqli_stmt_bind_param($stmt, 'i', $targetId);
-                $ok = mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-
-                if ($ok) {
-
-                    catatLogAkun(
-                        $koneksi,
-                        $adminId,
-                        'HAPUS_AKUN',
-                        "Menghapus akun pengguna ID #{$targetId}"
-                    );
-
-                    $flash = [
-                        'type' => 'success',
-                        'text' => 'Akun pengguna berhasil dihapus.'
-                    ];
-
                 } else {
-
                     $flash = [
-                        'type' => 'error',
-                        'text' => 'Akun tidak dapat dihapus karena masih terhubung dengan data acara/pendaftaran/absensi.'
+                        'type'  => 'error',
+                        'title' => 'Gagal Menyimpan Data',
+                        'msg'   => 'Terjadi kesalahan database saat menyimpan akun.',
                     ];
                 }
+            }
+        }
+    } elseif ($act === 'hapus_pengguna') {
+        $delId = (int) ($_POST['id'] ?? 0);
+        $myId  = (int) ($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+
+        if ($delId <= 0) {
+            $flash = ['type' => 'error', 'title' => 'ID Tidak Valid', 'msg' => 'Akun tidak ditemukan.'];
+        } elseif ($myId > 0 && $delId === $myId) {
+            $flash = ['type' => 'error', 'title' => 'Tidak Diizinkan', 'msg' => 'Anda tidak dapat menghapus akun yang sedang digunakan.'];
+        } else {
+            try {
+                $stmtDel = mysqli_prepare($koneksi, "DELETE FROM users WHERE id = ?");
+                if ($stmtDel) {
+                    mysqli_stmt_bind_param($stmtDel, 'i', $delId);
+                    $ok = mysqli_stmt_execute($stmtDel);
+                    mysqli_stmt_close($stmtDel);
+                    $flash = $ok
+                        ? ['type' => 'success', 'title' => 'Akun Dihapus', 'msg' => 'Akun pengguna berhasil dihapus.']
+                        : ['type' => 'error', 'title' => 'Gagal Menghapus', 'msg' => 'Akun tidak dapat dihapus karena masih terhubung dengan data lain.'];
+                }
+            } catch (mysqli_sql_exception $e) {
+                $flash = ['type' => 'error', 'title' => 'Gagal Menghapus', 'msg' => 'Akun tidak dapat dihapus karena masih terhubung dengan data lain.'];
             }
         }
     }
 }
 
-/* =====================================
-   DATA EDIT AKUN
-===================================== */
+$selNama   = "`{$colNama}` AS nama_tampil";
+$selEmail  = "`{$colEmail}` AS email_tampil";
+$selNim    = $colNimNik !== '' ? "`{$colNimNik}` AS nim_tampil" : "'' AS nim_tampil";
+$selRole   = $colRole !== '' ? "`{$colRole}` AS role_tampil" : "'admin' AS role_tampil";
+$selStatus = $colStatus !== '' ? "`{$colStatus}` AS status_tampil" : "'aktif' AS status_tampil";
 
-$editUser = null;
+$whereParts = [];
+$typesL     = '';
+$paramsL    = [];
 
-if (isset($_GET['edit']) && (int) $_GET['edit'] > 0) {
+if ($colRole !== '') {
+    $whereParts[] = "LOWER(COALESCE(`{$colRole}`, 'admin')) <> 'peserta'";
+}
 
-    $editId = (int) $_GET['edit'];
+if ($qSearch !== '') {
+    $searchOr = [
+        "COALESCE(`{$colNama}`, '') LIKE ?",
+        "COALESCE(`{$colEmail}`, '') LIKE ?",
+    ];
+    $typesL   .= 'ss';
+    $like      = '%' . $qSearch . '%';
+    $paramsL[] = $like;
+    $paramsL[] = $like;
 
-    $stmtEdit = mysqli_prepare(
-        $koneksi,
-        "SELECT * FROM users WHERE id = ? LIMIT 1"
-    );
+    if ($colNimNik !== '') {
+        $searchOr[] = "COALESCE(`{$colNimNik}`, '') LIKE ?";
+        $typesL    .= 's';
+        $paramsL[]  = $like;
+    }
+    $whereParts[] = '(' . implode(' OR ', $searchOr) . ')';
+}
 
-    if ($stmtEdit) {
+$whereSql = !empty($whereParts) ? ('WHERE ' . implode(' AND ', $whereParts)) : '';
 
-        mysqli_stmt_bind_param($stmtEdit, 'i', $editId);
-        mysqli_stmt_execute($stmtEdit);
+$sqlCount     = "SELECT COUNT(*) AS total FROM users {$whereSql}";
+$totalRecords = 0;
 
-        $editUser = mysqli_fetch_assoc(
-            mysqli_stmt_get_result($stmtEdit)
-        ) ?: null;
-
-        mysqli_stmt_close($stmtEdit);
+if (!empty($paramsL)) {
+    $stmtCnt = mysqli_prepare($koneksi, $sqlCount);
+    if ($stmtCnt) {
+        mysqli_stmt_bind_param($stmtCnt, $typesL, ...$paramsL);
+        mysqli_stmt_execute($stmtCnt);
+        $resCnt = mysqli_stmt_get_result($stmtCnt);
+        if ($rowCnt = mysqli_fetch_assoc($resCnt)) {
+            $totalRecords = (int) $rowCnt['total'];
+        }
+        mysqli_stmt_close($stmtCnt);
+    }
+} else {
+    if ($resCnt = mysqli_query($koneksi, $sqlCount)) {
+        if ($rowCnt = mysqli_fetch_assoc($resCnt)) {
+            $totalRecords = (int) $rowCnt['total'];
+        }
     }
 }
 
-/* =====================================
-   DATA PENGGUNA
-===================================== */
+$totalPages = max(1, (int) ceil($totalRecords / $perPage));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $perPage;
 
-$usersList = [];
+$isExportOrPrint = (isset($_GET['export']) && $_GET['export'] === 'excel')
+    || (isset($_GET['print_view']) && $_GET['print_view'] === '1');
 
-$orderCol = $metaUsers['has_created_at']
-    ? 'ORDER BY id DESC'
-    : 'ORDER BY id DESC';
+$limitSql = $isExportOrPrint ? '' : "LIMIT {$perPage} OFFSET {$offset}";
 
-if ($resUsers = mysqli_query($koneksi, "SELECT * FROM users {$orderCol}")) {
+$sqlList  = "SELECT id, {$selNama}, {$selEmail}, {$selNim}, {$selRole}, {$selStatus} FROM users {$whereSql} ORDER BY id DESC {$limitSql}";
+$userList = [];
 
-    while ($uRow = mysqli_fetch_assoc($resUsers)) {
-        $usersList[] = $uRow;
+if (!empty($paramsL)) {
+    $stmtU = mysqli_prepare($koneksi, $sqlList);
+    if ($stmtU) {
+        mysqli_stmt_bind_param($stmtU, $typesL, ...$paramsL);
+        mysqli_stmt_execute($stmtU);
+        $resU = mysqli_stmt_get_result($stmtU);
+        while ($rU = mysqli_fetch_assoc($resU)) {
+            $userList[] = $rU;
+        }
+        mysqli_stmt_close($stmtU);
+    }
+} else {
+    if ($resU = mysqli_query($koneksi, $sqlList)) {
+        while ($rU = mysqli_fetch_assoc($resU)) {
+            $userList[] = $rU;
+        }
     }
 }
 
-$totalAkunKpi   = count($usersList);
+function renderLaporanPenggunaHtml(array $rows, string $qSearch, bool $autoPrint = false): string
+{
+    $totalUser  = count($rows);
+    $filterText = $qSearch !== '' ? 'Kata kunci: "' . htmlspecialchars($qSearch, ENT_QUOTES, 'UTF-8') . '"' : 'Semua Akun Admin';
 
-$totalAdminKpi = count(array_filter(
-    $usersList,
-    fn($u) => ($u['role'] ?? '') === 'admin'
-));
+    $html  = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">";
+    $html .= "<title>Laporan Kelola Akun - UNWAHAS</title>";
+    $html .= "<style>
+        body { font-family: Calibri, Arial, sans-serif; color: #0f172a; margin: 24px; background: #ffffff; }
+        .sheet-wrap { max-width: 1040px; margin: 0 auto; }
+        .data-table { border-collapse: collapse; width: 100%; font-size: 10pt; }
+        .title-cell { font-size: 15pt; font-weight: bold; color: #065f46; text-align: center; padding: 8px 6px 2px 6px; }
+        .subtitle-cell { font-size: 10pt; color: #475569; text-align: center; padding: 2px 6px 12px 6px; }
+        .meta-cell-lbl { font-weight: bold; color: #0f172a; padding: 3px 6px 3px 0; width: 130px; }
+        .meta-cell-val { color: #1e293b; padding: 3px 6px; }
+        .spacer-row td { height: 10px; border: none; }
+        .data-table th.col-hdr {
+            background-color: #047857;
+            color: #ffffff;
+            font-weight: bold;
+            border: 1px solid #065f46;
+            padding: 8px 9px;
+            text-align: left;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .data-table th.col-hdr.center { text-align: center; }
+        .data-table td.cell-item {
+            border: 1px solid #cbd5e1;
+            padding: 7px 9px;
+            vertical-align: top;
+        }
+        .data-table td.center { text-align: center; }
+        .data-table tr.zebra td.cell-item { background-color: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .role-tag { background-color: #d1fae5; color: #065f46; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .footer-note { margin-top: 12px; font-size: 9pt; color: #64748b; }
+        .print-toolbar { margin-bottom: 16px; display: flex; gap: 8px; justify-content: flex-end; }
+        .btn-p { background: #047857; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; }
+        .btn-c { background: #e2e8f0; color: #1e293b; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; }
+        @media print {
+            body { margin: 12px; }
+            .no-print-bar { display: none !important; }
+            @page { size: A4 landscape; margin: 10mm; }
+        }
+    </style></head><body><div class=\"sheet-wrap\">";
 
-$totalPetugasKpi = count(array_filter(
-    $usersList,
-    fn($u) => ($u['role'] ?? '') === 'petugas'
-));
+    if ($autoPrint) {
+        $html .= "<div class=\"print-toolbar no-print-bar\">
+            <button type=\"button\" class=\"btn-p\" onclick=\"window.print()\">Cetak / Simpan PDF</button>
+            <button type=\"button\" class=\"btn-c\" onclick=\"window.close()\">Tutup</button>
+        </div>";
+    }
 
-$totalPesertaKpi = count(array_filter(
-    $usersList,
-    fn($u) => ($u['role'] ?? '') === 'peserta'
-));
+    $html .= "<table class=\"data-table\">";
+    $html .= "<tr><td colspan=\"6\" class=\"title-cell\">LAPORAN DATA AKUN ADMIN — UNWAHAS</td></tr>";
+    $html .= "<tr><td colspan=\"6\" class=\"subtitle-cell\">Daftar Akun Pengelola Sistem (Login Email, Role Mutlak: Admin)</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Filter Aktif</td><td colspan=\"5\" class=\"meta-cell-val\">: {$filterText}</td></tr>";
+    $html .= "<tr><td class=\"meta-cell-lbl\">Total Akun</td><td colspan=\"5\" class=\"meta-cell-val\">: <strong>{$totalUser} Akun</strong></td></tr>";
+    $html .= "<tr class=\"spacer-row\"><td colspan=\"6\"></td></tr>";
+
+    $html .= "<thead><tr>
+                <th class=\"col-hdr center\" style=\"width:45px;\">No</th>
+                <th class=\"col-hdr\">Nama Lengkap</th>
+                <th class=\"col-hdr\">Email</th>
+                <th class=\"col-hdr center\" style=\"width:140px;\">NIM / NIK</th>
+                <th class=\"col-hdr center\" style=\"width:110px;\">Role</th>
+                <th class=\"col-hdr center\" style=\"width:110px;\">Status</th>
+              </tr></thead><tbody>";
+
+    if (empty($rows)) {
+        $html .= "<tr><td colspan=\"6\" class=\"cell-item center\">Tidak ada data akun yang sesuai.</td></tr>";
+    } else {
+        $no = 1;
+        foreach ($rows as $idx => $rw) {
+            $rowCls   = ($idx % 2 === 1) ? ' class="zebra"' : '';
+            $isNonAkt = statusAdalahNonaktif($rw['status_tampil'] ?? 'aktif');
+            $stTxt    = $isNonAkt ? 'Nonaktif' : 'Aktif';
+            $html    .= "<tr{$rowCls}>";
+            $html    .= "<td class=\"cell-item center\">" . ($no++) . "</td>";
+            $html    .= "<td class=\"cell-item\"><strong>" . htmlspecialchars($rw['nama_tampil'] ?: '-', ENT_QUOTES, 'UTF-8') . "</strong></td>";
+            $html    .= "<td class=\"cell-item\">" . htmlspecialchars($rw['email_tampil'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
+            $html    .= "<td class=\"cell-item center\">" . htmlspecialchars($rw['nim_tampil'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
+            $html    .= "<td class=\"cell-item center role-tag\">admin</td>";
+            $html    .= "<td class=\"cell-item center\">" . htmlspecialchars($stTxt, ENT_QUOTES, 'UTF-8') . "</td>";
+            $html    .= "</tr>";
+        }
+    }
+
+    $html .= "</tbody></table>";
+    $html .= "<div class=\"footer-note\">Dicetak pada: " . htmlspecialchars(date('d M Y H:i:s'), ENT_QUOTES, 'UTF-8') . "</div>";
+    $html .= "</div>";
+
+    if ($autoPrint) {
+        $html .= "<script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 200); });</script>";
+    }
+
+    $html .= "</body></html>";
+    return $html;
+}
+
+$queryParams = [];
+if ($qSearch !== '') {
+    $queryParams['q'] = $qSearch;
+}
+
+function buildPenggunaPageUrl(int $targetPage, array $baseParams): string
+{
+    $params         = $baseParams;
+    $params['page'] = $targetPage;
+    return 'pengguna.php?' . http_build_query($params);
+}
+
+$excelUrl = '?' . http_build_query(array_merge($queryParams, ['export' => 'excel']));
+$printUrl = '?' . http_build_query(array_merge($queryParams, ['print_view' => '1']));
+
+if (isset($_GET['export']) && $_GET['export'] === 'excel') {
+    $filename = 'laporan_kelola_akun_' . date('Ymd_His') . '.xls';
+    header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+    echo renderLaporanPenggunaHtml($userList, $qSearch, false);
+    exit;
+}
+
+if (isset($_GET['print_view']) && $_GET['print_view'] === '1') {
+    header('Content-Type: text/html; charset=UTF-8');
+    echo renderLaporanPenggunaHtml($userList, $qSearch, true);
+    exit;
+}
 
 require_once __DIR__ . '/../header.php';
 ?>
 
 <style>
-
-/* =====================================
-   HEADER KELOLA AKUN
-===================================== */
-
-.akun-banner-bg {
-    background-image:
-        radial-gradient(
-            circle at 14% 20%,
-            rgba(163, 230, 53, 0.16) 0%,
-            transparent 42%
-        ),
-        radial-gradient(
-            circle at 86% 78%,
-            rgba(45, 212, 191, 0.24) 0%,
-            transparent 45%
-        ),
-        linear-gradient(
-            125deg,
-            #065f46 0%,
-            #064e3b 50%,
-            #115e59 100%
-        );
-}
-
-/* =====================================
-   ANIMASI GELOMBANG KARTU AKUN
-===================================== */
-
-@keyframes waveMotion {
-    0%, 100% {
-        transform: translateY(0);
+    .soft-top-strip {
+        background: linear-gradient(110deg, #ecfdf5 0%, #f0fdfa 55%, #f7fee7 100%);
     }
-
-    25% {
-        transform: translateY(-12px);
-    }
-
-    50% {
-        transform: translateY(0);
-    }
-
-    75% {
-        transform: translateY(6px);
-    }
-}
-
-.anim-wave-card {
-    animation: waveMotion 3s ease-in-out infinite;
-    transition:
-        box-shadow 0.3s ease,
-        border-color 0.3s ease;
-    will-change: transform;
-}
-
-.anim-wave-card.wave-1 {
-    animation-delay: 0s;
-}
-
-.anim-wave-card.wave-2 {
-    animation-delay: 0.4s;
-}
-
-.anim-wave-card.wave-3 {
-    animation-delay: 0.8s;
-}
-
-.anim-wave-card.wave-4 {
-    animation-delay: 1.2s;
-}
-
-.anim-wave-card:hover {
-    border-color: rgba(16, 185, 129, 0.5);
-    box-shadow: 0 15px 30px rgba(5, 150, 105, 0.15);
-}
-
-/* =====================================
-   RESPONSIVE
-===================================== */
-
-@media (max-width: 640px) {
-    .anim-wave-card:hover {
-        box-shadow: none;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .anim-wave-card {
-        animation: none !important;
-        transition: none !important;
-        transform: none !important;
-    }
-}
-
 </style>
 
-
-<!-- =====================================
-     HEADER KELOLA AKUN
-===================================== -->
-
-<div class="akun-banner-bg relative overflow-hidden rounded-2xl sm:rounded-3xl text-white p-5 sm:p-7 mb-5 sm:mb-6 shadow-xl border border-emerald-500/35">
-
-    <svg class="pointer-events-none absolute inset-0 w-full h-full opacity-20"
-         viewBox="0 0 900 220"
-         preserveAspectRatio="xMidYMid slice"
-         xmlns="http://www.w3.org/2000/svg">
-
-        <circle cx="775" cy="44" r="78"
-                fill="none"
-                stroke="#a7f3d0"
-                stroke-width="1.5"
-                stroke-dasharray="6 6"
-                class="anim-drift-slow"/>
-
-        <rect x="645" y="124" width="64" height="64"
-              rx="16"
-              fill="#34d399"
-              fill-opacity="0.18"
-              transform="rotate(14 677 156)"
-              class="anim-float-soft"/>
-
-    </svg>
-
-    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-
+<div class="soft-top-strip rounded-2xl border border-emerald-200/70 p-4 sm:p-6 mb-5 shadow-2xs">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div class="min-w-0">
-
-            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] sm:text-xs font-semibold text-lime-200">
-
-                <span class="w-2 h-2 rounded-full bg-lime-300 animate-ping"></span>
-
-                User & Access Directory
-
-            </span>
-
-            <h2 class="text-xl sm:text-3xl font-extrabold tracking-tight mt-2.5 break-words">
+            <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                Manajemen Akun • HadirAcara UNWAHAS
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 break-words">
                 Kelola Akun Pengguna
             </h2>
-
-            <p class="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-2xl">
-                Tambah akun baru, perbarui peran admin/petugas/peserta, atur status aktif, dan reset password pengguna UNWAHAS.
+            <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                Login wajib menggunakan <strong>email</strong>, role akun mutlak <strong>admin</strong>, dan akun baru otomatis <strong>Aktif</strong>.
             </p>
-
         </div>
 
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-
-            <a href="#form-akun-box"
-               class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-emerald-950 text-xs sm:text-sm font-extrabold shadow-md transition text-center">
-
-                + <?= $editUser ? 'Edit Akun #' . (int) $editUser['id'] : 'Tambah Akun Baru' ?>
-
-            </a>
-
-        </div>
-
-    </div>
-
-</div>
-
-
-<!-- =====================================
-     4 KARTU RINGKASAN AKUN
-     ANIMASI GELOMBANG
-===================================== -->
-
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5 sm:mb-6">
-
-    <!-- TOTAL AKUN -->
-
-    <div class="anim-wave-card wave-1 bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Total Akun
-        </div>
-
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900">
-            <?= $totalAkunKpi ?>
-        </div>
-
-    </div>
-
-
-    <!-- ADMIN -->
-
-    <div class="anim-wave-card wave-2 bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Admin
-        </div>
-
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-emerald-700">
-            <?= $totalAdminKpi ?>
-        </div>
-
-    </div>
-
-
-    <!-- PETUGAS -->
-
-    <div class="anim-wave-card wave-3 bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Petugas
-        </div>
-
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-teal-700">
-            <?= $totalPetugasKpi ?>
-        </div>
-
-    </div>
-
-
-    <!-- PESERTA -->
-
-    <div class="anim-wave-card wave-4 bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-
-        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Peserta
-        </div>
-
-        <div class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900">
-            <?= $totalPesertaKpi ?>
-        </div>
-
-    </div>
-
-</div>
-
-
-<!-- =====================================
-     NOTIFIKASI
-===================================== -->
-
-<?php if ($flash): ?>
-
-    <?php
-    $fType = $flash['type'] ?? 'success';
-
-    $fClass = match ($fType) {
-        'success' => 'bg-emerald-50 border-emerald-200 text-emerald-800',
-        'warning' => 'bg-amber-50 border-amber-200 text-amber-800',
-        default   => 'bg-rose-50 border-rose-200 text-rose-700',
-    };
-    ?>
-
-    <div class="mb-5 sm:mb-6 px-4 py-3.5 rounded-2xl border text-xs sm:text-sm font-bold shadow-2xs <?= $fClass ?>">
-
-        <?= htmlspecialchars($flash['text'], ENT_QUOTES, 'UTF-8') ?>
-
-    </div>
-
-<?php endif; ?>
-
-
-<!-- =====================================
-     FORM TAMBAH / EDIT AKUN
-===================================== -->
-
-<div id="form-akun-box"
-     class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 mb-5 sm:mb-6 shadow-xs">
-
-    <div class="flex items-center justify-between gap-2 mb-4">
-
-        <div>
-
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">
-                <?= $editUser ? 'Edit Akun Pengguna' : 'Tambah Akun Pengguna Baru' ?>
-            </h3>
-
-            <p class="text-xs text-slate-500">
-                <?= $editUser ? 'Kosongkan kolom password jika tidak ingin mengganti password saat ini' : 'Isi identitas, role akses, dan password awal pengguna' ?>
-            </p>
-
-        </div>
-
-        <?php if ($editUser): ?>
-
-            <a href="<?= htmlspecialchars(baseUrl('admin/kelola_akun.php'), ENT_QUOTES, 'UTF-8') ?>"
-               class="text-xs font-bold text-slate-500 hover:text-slate-800 underline shrink-0">
-
-                Batal Edit
-
-            </a>
-
-        <?php endif; ?>
-
-    </div>
-
-
-    <form method="POST" action="" class="space-y-4">
-
-        <input type="hidden" name="aksi" value="simpan_akun">
-
-        <input type="hidden" name="user_id" value="<?= (int) ($editUser['id'] ?? 0) ?>">
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-
-            <div>
-
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                    Nama Lengkap *
-                </label>
-
-                <input type="text"
-                       name="name"
-                       required
-                       value="<?= htmlspecialchars($editUser['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                       placeholder="Contoh: Ahmad Fauzi"
-                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-            </div>
-
-
-            <div>
-
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                    NIM / NIK / NIP
-                </label>
-
-                <input type="text"
-                       name="nim_nik"
-                       value="<?= htmlspecialchars($editUser['nim_nik'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                       placeholder="Contoh: 230101001"
-                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-            </div>
-
-
-            <div>
-
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                    Email *
-                </label>
-
-                <input type="email"
-                       name="email"
-                       required
-                       value="<?= htmlspecialchars($editUser['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                       placeholder="nama@unwahas.ac.id"
-                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-            </div>
-
-        </div>
-
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
-
-            <?php if ($metaUsers['has_fakultas']): ?>
-
-                <div>
-
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Fakultas / Unit
-                    </label>
-
-                    <input type="text"
-                           name="fakultas"
-                           value="<?= htmlspecialchars($editUser['fakultas'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                           placeholder="Contoh: Fakultas Teknik"
-                           class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-                </div>
-
-            <?php endif; ?>
-
-
-            <div>
-
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                    Role Akun
-                </label>
-
-                <?php $curRole = $editUser['role'] ?? 'peserta'; ?>
-
-                <select name="role"
-                        class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-                    <?php foreach ($allowedRoles as $rlOpt): ?>
-
-                        <option value="<?= $rlOpt ?>" <?= $curRole === $rlOpt ? 'selected' : '' ?>>
-                            <?= ucfirst($rlOpt) ?>
-                        </option>
-
-                    <?php endforeach; ?>
-
-                </select>
-
-            </div>
-
-
-            <div>
-
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-
-                    <?= $editUser ? 'Password Baru (Opsional)' : 'Password Awal *' ?>
-
-                </label>
-
-                <input type="password"
-                       name="password"
-                       <?= $editUser ? '' : 'required' ?>
-                       minlength="6"
-                       placeholder="<?= $editUser ? 'Kosongkan jika tidak diubah' : 'Minimal 6 karakter' ?>"
-                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-            </div>
-
-
-            <div class="flex flex-col sm:flex-row lg:flex-col justify-between gap-2.5">
-
-                <?php if ($metaUsers['has_is_active']): ?>
-
-                    <?php
-                    $isAktifForm = !isset($editUser['is_active'])
-                        || (int) $editUser['is_active'] === 1;
-                    ?>
-
-                    <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer py-1">
-
-                        <input type="checkbox"
-                               name="is_active"
-                               value="1"
-                               <?= $isAktifForm ? 'checked' : '' ?>
-                               class="rounded text-emerald-700 focus:ring-emerald-600">
-
-                        <span>Akun Aktif</span>
-
-                    </label>
-
-                <?php endif; ?>
-
-
-                <button type="submit"
-                        class="w-full px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.99] text-white text-sm font-bold shadow-sm transition cursor-pointer">
-
-                    <?= $editUser ? 'Simpan Perubahan' : 'Simpan Akun' ?>
-
-                </button>
-
-            </div>
-
-        </div>
-
-    </form>
-
-</div>
-
-
-<!-- =====================================
-     DAFTAR AKUN PENGGUNA
-===================================== -->
-
-<div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
-
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-
-        <div>
-
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">
-                Daftar Akun Terdaftar
-            </h3>
-
-            <p class="text-xs text-slate-500">
-                Kelola peran, status akses, reset password, atau edit profil pengguna
-            </p>
-
-        </div>
-
-
-        <div class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
-
-            <input type="text"
-                   id="cariAkun"
-                   onkeyup="filterAkun()"
-                   placeholder="Cari nama, NIM/NIK, email..."
-                   class="w-full sm:w-64 px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-            <select id="filterRoleAkun"
-                    onchange="filterAkun()"
-                    class="w-full sm:w-40 px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
-
-                <option value="">Semua Role</option>
-
-                <?php foreach ($allowedRoles as $rlOpt): ?>
-
-                    <option value="<?= $rlOpt ?>">
-                        <?= ucfirst($rlOpt) ?>
-                    </option>
-
-                <?php endforeach; ?>
-
-            </select>
-
-        </div>
-
-    </div>
-
-
-    <div class="overflow-x-auto -mx-4 sm:mx-0">
-
-        <div class="inline-block min-w-full align-middle px-4 sm:px-0">
-
-            <table id="tabelAkun"
-                   class="w-full text-left border-collapse text-xs sm:text-sm">
-
-                <thead>
-
-                    <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/90">
-
-                        <th class="py-3 px-3 sm:px-4">Pengguna</th>
-
-                        <th class="py-3 px-3 sm:px-4">NIM / NIK</th>
-
-                        <th class="py-3 px-3 sm:px-4">Role</th>
-
-                        <?php if ($metaUsers['has_is_active']): ?>
-
-                            <th class="py-3 px-3 sm:px-4">Status</th>
-
-                        <?php endif; ?>
-
-                        <th class="py-3 px-3 sm:px-4 text-right">Aksi</th>
-
-                    </tr>
-
-                </thead>
-
-
-                <tbody class="divide-y divide-slate-100">
-
-                    <?php if (empty($usersList)): ?>
-
-                        <tr>
-
-                            <td colspan="<?= $metaUsers['has_is_active'] ? 5 : 4 ?>"
-                                class="py-7 px-4 text-center text-slate-500">
-
-                                Belum ada akun pengguna terdaftar.
-
-                            </td>
-
-                        </tr>
-
-                    <?php else: ?>
-
-                        <?php foreach ($usersList as $usr): ?>
-
-                            <?php
-                            $uid = (int) ($usr['id'] ?? 0);
-                            $uRole = $usr['role'] ?? 'peserta';
-
-                            $uAktif = !$metaUsers['has_is_active']
-                                || (int) ($usr['is_active'] ?? 1) === 1;
-                            ?>
-
-                            <tr class="hover:bg-emerald-50/40 transition"
-                                data-role="<?= htmlspecialchars($uRole, ENT_QUOTES, 'UTF-8') ?>">
-
-                                <td class="py-3 px-3 sm:px-4">
-
-                                    <div class="font-bold text-slate-900">
-
-                                        <?= htmlspecialchars($usr['name'] ?? '-', ENT_QUOTES, 'UTF-8') ?>
-
-                                        <?php if ($uid === $adminId): ?>
-
-                                            <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-lime-200 text-emerald-950">
-                                                Anda
-                                            </span>
-
-                                        <?php endif; ?>
-
-                                    </div>
-
-                                    <div class="text-xs text-slate-400 break-all">
-
-                                        <?= htmlspecialchars($usr['email'] ?? '-', ENT_QUOTES, 'UTF-8') ?>
-
-                                        <?php if ($metaUsers['has_fakultas'] && !empty($usr['fakultas'])): ?>
-
-                                            • <?= htmlspecialchars($usr['fakultas'], ENT_QUOTES, 'UTF-8') ?>
-
-                                        <?php endif; ?>
-
-                                    </div>
-
-                                </td>
-
-
-                                <td class="py-3 px-3 sm:px-4 font-mono text-xs text-slate-600 whitespace-nowrap">
-
-                                    <?= htmlspecialchars($usr['nim_nik'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
-
-                                </td>
-
-
-                                <td class="py-3 px-3 sm:px-4 whitespace-nowrap">
-
-                                    <form method="POST" action="" class="inline">
-
-                                        <input type="hidden" name="aksi" value="quick_role">
-
-                                        <input type="hidden" name="user_id" value="<?= $uid ?>">
-
-                                        <select name="role"
-                                                onchange="this.form.submit()"
-                                                class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-900 border border-emerald-200/80 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer">
-
-                                            <?php foreach ($allowedRoles as $rlOpt): ?>
-
-                                                <option value="<?= $rlOpt ?>" <?= $uRole === $rlOpt ? 'selected' : '' ?>>
-                                                    <?= ucfirst($rlOpt) ?>
-                                                </option>
-
-                                            <?php endforeach; ?>
-
-                                        </select>
-
-                                    </form>
-
-                                </td>
-
-
-                                <?php if ($metaUsers['has_is_active']): ?>
-
-                                    <td class="py-3 px-3 sm:px-4 whitespace-nowrap">
-
-                                        <form method="POST" action="" class="inline">
-
-                                            <input type="hidden" name="aksi" value="toggle_aktif">
-
-                                            <input type="hidden" name="user_id" value="<?= $uid ?>">
-
-                                            <input type="hidden" name="new_aktif" value="<?= $uAktif ? 0 : 1 ?>">
-
-                                            <button type="submit"
-                                                    class="px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer <?= $uAktif ? 'bg-lime-200/80 text-emerald-950 hover:bg-lime-300' : 'bg-slate-200 text-slate-700 hover:bg-slate-300' ?>">
-
-                                                <?= $uAktif ? 'Aktif' : 'Nonaktif' ?>
-
-                                            </button>
-
-                                        </form>
-
-                                    </td>
-
-                                <?php endif; ?>
-
-
-                                <td class="py-3 px-3 sm:px-4 text-right whitespace-nowrap">
-
-                                    <div class="inline-flex items-center gap-1 sm:gap-1.5">
-
-                                        <a href="?edit=<?= $uid ?>#form-akun-box"
-                                           class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition">
-
-                                            Edit
-
-                                        </a>
-
-
-                                        <button type="button"
-                                                data-uid="<?= $uid ?>"
-                                                data-nama="<?= htmlspecialchars($usr['name'] ?? '-', ENT_QUOTES, 'UTF-8') ?>"
-                                                onclick="openResetPassModal(this)"
-                                                class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold transition cursor-pointer">
-
-                                            Reset Pass
-
-                                        </button>
-
-
-                                        <?php if ($uid !== $adminId): ?>
-
-                                            <form method="POST"
-                                                  action=""
-                                                  class="inline"
-                                                  onsubmit="return confirm('Hapus akun pengguna ini?');">
-
-                                                <input type="hidden" name="aksi" value="hapus_akun">
-
-                                                <input type="hidden" name="user_id" value="<?= $uid ?>">
-
-                                                <button type="submit"
-                                                        class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer">
-
-                                                    Hapus
-
-                                                </button>
-
-                                            </form>
-
-                                        <?php endif; ?>
-
-                                    </div>
-
-                                </td>
-
-                            </tr>
-
-                        <?php endforeach; ?>
-
-                    <?php endif; ?>
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </div>
-
-</div>
-
-
-<!-- =====================================
-     MODAL RESET PASSWORD
-===================================== -->
-
-<div id="modal-reset-pass"
-     class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-
-    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6">
-
-        <div class="flex items-center justify-between gap-2 mb-3">
-
-            <h4 class="text-base font-extrabold text-slate-900">
-                Reset Password Akun
-            </h4>
-
-            <button type="button"
-                    onclick="closeResetPassModal()"
-                    class="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer">
-
-                ✕
-
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <span class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                <?= $totalRecords ?> Akun
+            </span>
+
+            <button type="button" onclick="bukaModalPengguna()"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                <span>+ Tambah Akun</span>
             </button>
 
+            <div class="relative">
+                <button type="button" onclick="togglePenggunaExportMenu()"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs sm:text-sm font-bold transition cursor-pointer">
+                    <span>Print / Download</span>
+                    <span>▾</span>
+                </button>
+
+                <div id="menu-pengguna-export"
+                     class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-slate-200 shadow-lg py-1.5 z-30">
+                    <a href="<?= htmlspecialchars($printUrl, ENT_QUOTES, 'UTF-8') ?>"
+                       target="_blank"
+                       rel="noopener"
+                       onclick="tutupPenggunaExportMenu()"
+                       class="w-full text-left px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center justify-between">
+                        <span>Print / Simpan PDF</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">PDF</span>
+                    </a>
+                    <a href="<?= htmlspecialchars($excelUrl, ENT_QUOTES, 'UTF-8') ?>"
+                       onclick="tutupPenggunaExportMenu()"
+                       class="w-full text-left px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center justify-between">
+                        <span>Download Excel</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">.XLS</span>
+                    </a>
+                </div>
+            </div>
         </div>
-
-
-        <p id="reset-pass-target" class="text-xs text-slate-500 mb-4">
-            Pengguna: -
-        </p>
-
-
-        <form method="POST" action="" class="space-y-4">
-
-            <input type="hidden" name="aksi" value="reset_password">
-
-            <input type="hidden" id="reset-pass-uid" name="user_id" value="0">
-
-
-            <div>
-
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                    Password Baru (Minimal 6 karakter) *
-                </label>
-
-                <input type="password"
-                       name="pass_baru"
-                       required
-                       minlength="6"
-                       placeholder="Masukkan password baru..."
-                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
-
-            </div>
-
-
-            <div class="flex items-center justify-end gap-2">
-
-                <button type="button"
-                        onclick="closeResetPassModal()"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
-
-                    Batal
-
-                </button>
-
-                <button type="submit"
-                        class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold transition cursor-pointer">
-
-                    Simpan Password
-
-                </button>
-
-            </div>
-
-        </form>
-
     </div>
-
 </div>
 
+<?php if ($flash): ?>
+    <?php
+    $isOk   = ($flash['type'] === 'success');
+    $boxCls = $isOk ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900';
+    $tagCls = $isOk ? 'bg-emerald-700 text-white' : 'bg-rose-700 text-white';
+    ?>
+    <div class="rounded-2xl border p-4 mb-5 flex items-center gap-2.5 <?= $boxCls ?>">
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 <?= $tagCls ?>">
+            <?= htmlspecialchars($flash['title'], ENT_QUOTES, 'UTF-8') ?>
+        </span>
+        <p class="text-xs sm:text-sm font-medium break-words">
+            <?= htmlspecialchars($flash['msg'], ENT_QUOTES, 'UTF-8') ?>
+        </p>
+    </div>
+<?php endif; ?>
 
-<!-- =====================================
-     JAVASCRIPT
-===================================== -->
+<div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-2xs">
+    <form method="GET" action="pengguna.php" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+        <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <input type="text" name="q" value="<?= htmlspecialchars($qSearch, ENT_QUOTES, 'UTF-8') ?>"
+                   placeholder="Cari nama, email, atau NIM/NIK..."
+                   class="flex-1 px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button type="submit"
+                    class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                Cari
+            </button>
+            <?php if ($qSearch !== ''): ?>
+                <a href="pengguna.php"
+                   class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">
+                    Reset
+                </a>
+            <?php endif; ?>
+        </div>
+    </form>
+
+    <div class="overflow-x-auto -mx-4 sm:mx-0">
+        <div class="inline-block min-w-full align-middle px-4 sm:px-0">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                    <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/80">
+                        <th class="py-3 px-3 w-12">No</th>
+                        <th class="py-3 px-3">Nama</th>
+                        <th class="py-3 px-3">Email</th>
+                        <th class="py-3 px-3">NIM / NIK</th>
+                        <th class="py-3 px-3 text-center">Role</th>
+                        <th class="py-3 px-3 text-center">Status</th>
+                        <th class="py-3 px-3 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <?php if (empty($userList)): ?>
+                        <tr>
+                            <td colspan="7" class="py-8 px-4 text-center text-slate-500">
+                                Belum ada data akun admin yang ditemukan.
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <?php $noU = $offset + 1; foreach ($userList as $u): ?>
+                            <?php
+                            $isNonAkt = statusAdalahNonaktif($u['status_tampil'] ?? 'aktif');
+                            $stLabel  = $isNonAkt ? 'nonaktif' : 'aktif';
+                            $payload  = htmlspecialchars((string) json_encode([
+                                'id'      => (int) $u['id'],
+                                'nama'    => (string) ($u['nama_tampil'] ?? ''),
+                                'email'   => (string) ($u['email_tampil'] ?? ''),
+                                'nim_nik' => (string) ($u['nim_tampil'] ?? ''),
+                                'role'    => 'admin',
+                                'status'  => $stLabel,
+                            ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
+                            ?>
+                            <tr class="hover:bg-slate-50/70 transition">
+                                <td class="py-3 px-3 text-slate-500 whitespace-nowrap"><?= $noU++ ?></td>
+                                <td class="py-3 px-3 font-semibold text-slate-900">
+                                    <?= htmlspecialchars($u['nama_tampil'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
+                                </td>
+                                <td class="py-3 px-3 text-slate-700">
+                                    <?= htmlspecialchars($u['email_tampil'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
+                                </td>
+                                <td class="py-3 px-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                                    <?= htmlspecialchars($u['nim_tampil'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
+                                </td>
+                                <td class="py-3 px-3 text-center whitespace-nowrap">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                                        admin
+                                    </span>
+                                </td>
+                                <td class="py-3 px-3 text-center whitespace-nowrap">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border <?= $isNonAkt ? 'bg-rose-50 text-rose-800 border-rose-200/80' : 'bg-sky-50 text-sky-800 border-sky-200/80' ?>">
+                                        <?= $isNonAkt ? 'Nonaktif' : 'Aktif' ?>
+                                    </span>
+                                </td>
+                                <td class="py-3 px-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button type="button" data-user="<?= $payload ?>" onclick="editPenggunaDariTombol(this)"
+                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                                            Edit
+                                        </button>
+                                        <form method="POST" class="inline" onsubmit="return confirm('Hapus akun ini?');">
+                                            <input type="hidden" name="act" value="hapus_pengguna">
+                                            <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <?php if ($totalPages > 1): ?>
+        <?php
+        $startShow = $totalRecords > 0 ? ($offset + 1) : 0;
+        $endShow   = min($offset + $perPage, $totalRecords);
+        $winStart  = max(1, $page - 2);
+        $winEnd    = min($totalPages, $page + 2);
+        ?>
+        <div class="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-slate-500">
+                Menampilkan <strong class="text-slate-800"><?= $startShow ?>–<?= $endShow ?></strong> dari <strong class="text-slate-800"><?= $totalRecords ?></strong> akun (maks. 15 per halaman)
+            </div>
+
+            <nav class="flex flex-wrap items-center gap-1.5" aria-label="Pagination Kelola Akun">
+                <?php if ($page > 1): ?>
+                    <a href="<?= htmlspecialchars(buildPenggunaPageUrl($page - 1, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                        ← Sebelumnya
+                    </a>
+                <?php else: ?>
+                    <span class="px-3 py-1.5 rounded-xl bg-slate-50 text-slate-400 border border-slate-200/70 text-xs font-semibold cursor-not-allowed">
+                        ← Sebelumnya
+                    </span>
+                <?php endif; ?>
+
+                <?php for ($p = $winStart; $p <= $winEnd; $p++): ?>
+                    <?php if ($p === $page): ?>
+                        <span class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white border border-emerald-700 text-xs font-extrabold shadow-2xs">
+                            <?= $p ?>
+                        </span>
+                    <?php else: ?>
+                        <a href="<?= htmlspecialchars(buildPenggunaPageUrl($p, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                           class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                            <?= $p ?>
+                        </a>
+                    <?php endif; ?>
+                <?php endfor; ?>
+
+                <?php if ($page < $totalPages): ?>
+                    <a href="<?= htmlspecialchars(buildPenggunaPageUrl($page + 1, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                        Selanjutnya →
+                    </a>
+                <?php else: ?>
+                    <span class="px-3 py-1.5 rounded-xl bg-slate-50 text-slate-400 border border-slate-200/70 text-xs font-semibold cursor-not-allowed">
+                        Selanjutnya →
+                    </span>
+                <?php endif; ?>
+            </nav>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div id="modalPengguna" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-md overflow-hidden shadow-xl">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 id="judulModalPengguna" class="text-base font-extrabold text-slate-900">Tambah Akun Admin</h3>
+            <button type="button" onclick="tutupModalPengguna()" class="text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer">✕</button>
+        </div>
+
+        <form method="POST">
+            <input type="hidden" name="act" value="simpan_pengguna">
+            <input type="hidden" name="id" id="pgId" value="0">
+
+            <div class="p-5 space-y-3 text-xs sm:text-sm">
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Nama Lengkap *</label>
+                    <input type="text" name="nama" id="pgNama" required placeholder="Nama lengkap admin"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Email *</label>
+                    <input type="email" name="email" id="pgEmail" required placeholder="nama@unwahas.ac.id"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">NIM / NIK</label>
+                    <input type="text" name="nim_nik" id="pgNimNik" placeholder="Opsional"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Role (Mutlak)</label>
+                    <div class="w-full px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-900 font-bold">
+                        admin
+                    </div>
+                </div>
+
+                <div id="wrapStatusEdit" class="hidden">
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Status Akun</label>
+                    <select name="status" id="pgStatus"
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <option value="aktif">Aktif</option>
+                        <option value="nonaktif">Nonaktif</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                        Password <span id="pgPassHint" class="normal-case font-normal text-slate-400">(wajib untuk akun baru)</span>
+                    </label>
+                    <input type="password" name="password" id="pgPassword" placeholder="Minimal 4 karakter"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="tutupModalPengguna()" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+                    Simpan
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <script>
-
-function filterAkun() {
-
-    const q = (
-        document.getElementById('cariAkun')?.value || ''
-    ).toLowerCase();
-
-    const roleFilter = (
-        document.getElementById('filterRoleAkun')?.value || ''
-    ).toLowerCase();
-
-    const rows = document.querySelectorAll(
-        '#tabelAkun tbody tr[data-role]'
-    );
-
-    rows.forEach(row => {
-
-        const text = row.textContent.toLowerCase();
-
-        const rl = (
-            row.getAttribute('data-role') || ''
-        ).toLowerCase();
-
-        row.style.display =
-            text.includes(q) &&
-            (roleFilter === '' || rl === roleFilter)
-                ? ''
-                : 'none';
-
-    });
-
+function togglePenggunaExportMenu() {
+    const menu = document.getElementById('menu-pengguna-export');
+    if (menu) menu.classList.toggle('hidden');
 }
 
-
-function openResetPassModal(btn) {
-
-    const modal = document.getElementById('modal-reset-pass');
-
-    if (!modal || !btn) return;
-
-    document.getElementById('reset-pass-uid').value =
-        btn.getAttribute('data-uid') || '0';
-
-    document.getElementById('reset-pass-target').textContent =
-        'Pengguna: ' + (btn.getAttribute('data-nama') || '-');
-
-    modal.classList.remove('hidden');
-
+function tutupPenggunaExportMenu() {
+    const menu = document.getElementById('menu-pengguna-export');
+    if (menu) menu.classList.add('hidden');
 }
 
-
-function closeResetPassModal() {
-
-    const modal = document.getElementById('modal-reset-pass');
-
-    if (modal) {
-        modal.classList.add('hidden');
+document.addEventListener('click', function (e) {
+    const menu = document.getElementById('menu-pengguna-export');
+    if (!menu) return;
+    if (!e.target.closest('#menu-pengguna-export') && !e.target.closest('button[onclick="togglePenggunaExportMenu()"]')) {
+        menu.classList.add('hidden');
     }
+});
 
+function bukaModalPengguna() {
+    document.getElementById('judulModalPengguna').textContent = 'Tambah Akun Admin';
+    document.getElementById('pgId').value = '0';
+    document.getElementById('pgNama').value = '';
+    document.getElementById('pgEmail').value = '';
+    document.getElementById('pgNimNik').value = '';
+    document.getElementById('pgStatus').value = 'aktif';
+    document.getElementById('wrapStatusEdit').classList.add('hidden');
+    document.getElementById('pgPassword').value = '';
+    document.getElementById('pgPassword').required = true;
+    document.getElementById('pgPassHint').textContent = '(wajib untuk akun baru)';
+    document.getElementById('modalPengguna').classList.remove('hidden');
 }
 
+function editPenggunaDariTombol(btn) {
+    let d = {};
+    try { d = JSON.parse(btn.getAttribute('data-user') || '{}'); } catch (e) {}
+    document.getElementById('judulModalPengguna').textContent = 'Edit Akun Admin';
+    document.getElementById('pgId').value = String(d.id || 0);
+    document.getElementById('pgNama').value = d.nama || '';
+    document.getElementById('pgEmail').value = d.email || '';
+    document.getElementById('pgNimNik').value = d.nim_nik || '';
+    document.getElementById('pgStatus').value = (d.status === 'nonaktif') ? 'nonaktif' : 'aktif';
+    document.getElementById('wrapStatusEdit').classList.remove('hidden');
+    document.getElementById('pgPassword').value = '';
+    document.getElementById('pgPassword').required = false;
+    document.getElementById('pgPassHint').textContent = '(kosongkan jika tidak diganti)';
+    document.getElementById('modalPengguna').classList.remove('hidden');
+}
+
+function tutupModalPengguna() {
+    document.getElementById('modalPengguna').classList.add('hidden');
+}
 </script>
 
 <?php require_once __DIR__ . '/../footer.php'; ?>

@@ -25,6 +25,43 @@ function columnExistsAcara(mysqli $koneksi, string $table, string $column): bool
     return $res && mysqli_num_rows($res) > 0;
 }
 
+function resolveValidAdminId(mysqli $koneksi): ?int
+{
+    $candidates = [
+        (int) ($_SESSION['user_id'] ?? 0),
+        (int) ($_SESSION['id'] ?? 0),
+    ];
+
+    foreach ($candidates as $uid) {
+        if ($uid > 0) {
+            $stmt = mysqli_prepare($koneksi, "SELECT id FROM users WHERE id = ? LIMIT 1");
+            if ($stmt) {
+                mysqli_stmt_bind_param($stmt, 'i', $uid);
+                mysqli_stmt_execute($stmt);
+                $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+                mysqli_stmt_close($stmt);
+                if ($row) {
+                    return (int) $row['id'];
+                }
+            }
+        }
+    }
+
+    if (columnExistsAcara($koneksi, 'users', 'role')) {
+        $resAdm = mysqli_query($koneksi, "SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1");
+        if ($resAdm && ($rAdm = mysqli_fetch_assoc($resAdm))) {
+            return (int) $rAdm['id'];
+        }
+    }
+
+    $resAny = mysqli_query($koneksi, "SELECT id FROM users ORDER BY id ASC LIMIT 1");
+    if ($resAny && ($rAny = mysqli_fetch_assoc($resAny))) {
+        return (int) $rAny['id'];
+    }
+
+    return null;
+}
+
 function toDatetimeLocalVal(?string $dbVal): string
 {
     if (empty($dbVal)) {
@@ -57,6 +94,7 @@ function labelStatusAcara(string $st): string
     };
 }
 
+$hasAdminId       = columnExistsAcara($koneksi, 'acara', 'admin_id');
 $hasKategori      = columnExistsAcara($koneksi, 'acara', 'kategori');
 $hasFakultas      = columnExistsAcara($koneksi, 'acara', 'fakultas');
 $hasProdi         = columnExistsAcara($koneksi, 'acara', 'program_studi');
@@ -127,6 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($stmtUp) {
                     mysqli_stmt_bind_param($stmtUp, $types, ...$params);
                     $ok = mysqli_stmt_execute($stmtUp);
+                    $errMsg = mysqli_stmt_error($stmtUp);
                     mysqli_stmt_close($stmtUp);
 
                     if ($ok) {
@@ -139,45 +178,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $flash = [
                             'type'  => 'error',
                             'title' => 'Gagal Memperbarui',
-                            'msg'   => 'Terjadi kesalahan saat menyimpan perubahan acara.',
+                            'msg'   => 'Gagal memperbarui acara: ' . ($errMsg ?: 'Terjadi kesalahan pada database.'),
                         ];
                         $openModalOnLoad = true;
                     }
                 }
             } else {
-                $cols   = ["judul", "lokasi", "tanggal_mulai", "status"];
-                $phs    = ["?", "?", "?", "?"];
-                $types  = "ssss";
-                $params = [$judul, $lokasi, $tglMulai, $status];
+                $adminId = $hasAdminId ? resolveValidAdminId($koneksi) : null;
 
-                if ($hasKategori) { $cols[] = "kategori"; $phs[] = "?"; $types .= "s"; $params[] = $kategori; }
-                if ($hasFakultas) { $cols[] = "fakultas"; $phs[] = "?"; $types .= "s"; $params[] = $fakultas; }
-                if ($hasProdi) { $cols[] = "program_studi"; $phs[] = "?"; $types .= "s"; $params[] = $programStudi; }
-                if ($hasPenyelenggara) { $cols[] = "penyelenggara"; $phs[] = "?"; $types .= "s"; $params[] = $penyelenggara; }
-                if ($hasDeskripsi) { $cols[] = "deskripsi"; $phs[] = "?"; $types .= "s"; $params[] = $deskripsi; }
-                if ($hasTglSelesai) { $cols[] = "tanggal_selesai"; $phs[] = "?"; $types .= "s"; $params[] = $tglSelesai; }
-                if ($hasKuota) { $cols[] = "kuota"; $phs[] = "?"; $types .= "i"; $params[] = $kuota; }
+                if ($hasAdminId && $adminId === null) {
+                    $flash = [
+                        'type'  => 'error',
+                        'title' => 'Akun Admin Tidak Ditemukan',
+                        'msg'   => 'Tidak ada data pengguna valid di tabel users untuk relasi admin_id.',
+                    ];
+                    $openModalOnLoad = true;
+                } else {
+                    $cols   = ["judul", "lokasi", "tanggal_mulai", "status"];
+                    $phs    = ["?", "?", "?", "?"];
+                    $types  = "ssss";
+                    $params = [$judul, $lokasi, $tglMulai, $status];
 
-                $sqlIns  = "INSERT INTO acara (" . implode(", ", $cols) . ") VALUES (" . implode(", ", $phs) . ")";
-                $stmtIns = mysqli_prepare($koneksi, $sqlIns);
-                if ($stmtIns) {
-                    mysqli_stmt_bind_param($stmtIns, $types, ...$params);
-                    $ok = mysqli_stmt_execute($stmtIns);
-                    mysqli_stmt_close($stmtIns);
+                    if ($hasAdminId) {
+                        $cols[]   = "admin_id";
+                        $phs[]    = "?";
+                        $types   .= "i";
+                        $params[] = $adminId;
+                    }
+                    if ($hasKategori) { $cols[] = "kategori"; $phs[] = "?"; $types .= "s"; $params[] = $kategori; }
+                    if ($hasFakultas) { $cols[] = "fakultas"; $phs[] = "?"; $types .= "s"; $params[] = $fakultas; }
+                    if ($hasProdi) { $cols[] = "program_studi"; $phs[] = "?"; $types .= "s"; $params[] = $programStudi; }
+                    if ($hasPenyelenggara) { $cols[] = "penyelenggara"; $phs[] = "?"; $types .= "s"; $params[] = $penyelenggara; }
+                    if ($hasDeskripsi) { $cols[] = "deskripsi"; $phs[] = "?"; $types .= "s"; $params[] = $deskripsi; }
+                    if ($hasTglSelesai) { $cols[] = "tanggal_selesai"; $phs[] = "?"; $types .= "s"; $params[] = $tglSelesai; }
+                    if ($hasKuota) { $cols[] = "kuota"; $phs[] = "?"; $types .= "i"; $params[] = $kuota; }
 
-                    if ($ok) {
-                        $flash = [
-                            'type'  => 'success',
-                            'title' => 'Acara Ditambahkan',
-                            'msg'   => 'Acara "' . $judul . '" berhasil ditambahkan ke sistem.',
-                        ];
-                    } else {
-                        $flash = [
-                            'type'  => 'error',
-                            'title' => 'Gagal Menambah Acara',
-                            'msg'   => 'Terjadi kesalahan saat menyimpan data acara baru.',
-                        ];
-                        $openModalOnLoad = true;
+                    $sqlIns  = "INSERT INTO acara (" . implode(", ", $cols) . ") VALUES (" . implode(", ", $phs) . ")";
+                    $stmtIns = mysqli_prepare($koneksi, $sqlIns);
+                    if ($stmtIns) {
+                        mysqli_stmt_bind_param($stmtIns, $types, ...$params);
+                        $ok = mysqli_stmt_execute($stmtIns);
+                        $errMsg = mysqli_stmt_error($stmtIns);
+                        mysqli_stmt_close($stmtIns);
+
+                        if ($ok) {
+                            $flash = [
+                                'type'  => 'success',
+                                'title' => 'Acara Ditambahkan',
+                                'msg'   => 'Acara "' . $judul . '" berhasil ditambahkan ke sistem.',
+                            ];
+                        } else {
+                            $flash = [
+                                'type'  => 'error',
+                                'title' => 'Gagal Menambah Acara',
+                                'msg'   => 'Gagal menyimpan acara baru: ' . ($errMsg ?: 'Terjadi kesalahan pada database.'),
+                            ];
+                            $openModalOnLoad = true;
+                        }
                     }
                 }
             }
@@ -208,6 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($stmtDel) {
                     mysqli_stmt_bind_param($stmtDel, 'i', $delId);
                     $ok = mysqli_stmt_execute($stmtDel);
+                    $errMsg = mysqli_stmt_error($stmtDel);
                     mysqli_stmt_close($stmtDel);
 
                     if ($ok) {
@@ -220,7 +278,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $flash = [
                             'type'  => 'error',
                             'title' => 'Gagal Menghapus',
-                            'msg'   => 'Data acara tidak dapat dihapus.',
+                            'msg'   => 'Data acara tidak dapat dihapus: ' . ($errMsg ?: 'Cek relasi data terkait.'),
                         ];
                     }
                 }
@@ -685,9 +743,8 @@ require_once __DIR__ . '/../header.php';
                             </span>
                             <span class="card-aksi-hint font-bold text-emerald-700">Buka Ruang Scan →</span>
                         </div>
-                        <div class="w-full h-1.5 rounded-full bg-slate-200/85 overflow-hidden">
-                            <div class="anim-bar h-full rounded-full bg-emerald-600"
-                                 style="width: <?= $pctKuota ?>%; animation-delay: <?= min($idxCard, 15) * 35 + 100 ?>ms;"></div>
+                        <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                            <div class="anim-bar h-full rounded-full bg-emerald-600" style="width: <?= $pctKuota ?>%;"></div>
                         </div>
                     </div>
                 </div>
@@ -696,54 +753,47 @@ require_once __DIR__ . '/../header.php';
     <?php endif; ?>
 </div>
 
-<!-- POP-UP / MODAL TAMBAH & EDIT ACARA -->
-<div id="modalFormAcara"
-     class="acara-modal-backdrop hidden"
-     role="dialog" aria-modal="true" aria-labelledby="modalAcaraTitle">
-    <div id="modalFormAcaraCard" class="acara-modal-panel anim-modal-card">
-        <div class="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-slate-100 bg-white shrink-0">
+<!-- MODAL TAMBAH / EDIT ACARA -->
+<div id="modalFormAcara" class="acara-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="judulModalAcara">
+    <div class="acara-modal-panel anim-modal-card">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
             <div>
-                <h3 id="modalAcaraTitle" class="text-base sm:text-lg font-extrabold text-slate-900">
-                    <?= $formData['id'] > 0 ? 'Edit Data Acara' : 'Tambah Acara Baru' ?>
+                <h3 id="judulModalAcara" class="text-base sm:text-lg font-extrabold text-slate-900">
+                    <?= ((int) $formData['id'] > 0) ? 'Edit Data Acara' : 'Tambah Acara Baru' ?>
                 </h3>
-                <p id="modalAcaraSub" class="text-xs text-slate-500 mt-0.5">
-                    <?= $formData['id'] > 0 ? 'Perbarui informasi acara #' . (int) $formData['id'] : 'Lengkapi detail acara baru lalu simpan' ?>
-                </p>
+                <p class="text-xs text-slate-500">Lengkapi informasi kegiatan dan jadwal pelaksanaan</p>
             </div>
             <button type="button" onclick="tutupModalAcara()"
-                    aria-label="Tutup modal"
-                    class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center transition cursor-pointer shrink-0">
+                    class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center transition cursor-pointer">
                 ✕
             </button>
         </div>
 
-        <form id="formAcaraModal" method="POST" action="acara.php" class="flex flex-col flex-1 min-h-0 text-xs sm:text-sm">
+        <form method="POST" action="acara.php" class="flex flex-col min-h-0 flex-1">
             <input type="hidden" name="act" value="simpan_acara">
-            <input type="hidden" id="fieldAcaraId" name="id" value="<?= (int) $formData['id'] ?>">
+            <input type="hidden" name="id" id="fieldAcaraId" value="<?= (int) $formData['id'] ?>">
 
-            <div class="acara-modal-scroll space-y-3">
+            <div class="acara-modal-scroll space-y-3.5 text-xs sm:text-sm">
                 <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                        Judul Acara <span class="text-rose-600">*</span>
-                    </label>
+                    <label for="fieldJudul" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Judul Acara *</label>
                     <input type="text" id="fieldJudul" name="judul" required
                            value="<?= htmlspecialchars($formData['judul'], ENT_QUOTES, 'UTF-8') ?>"
-                           placeholder="Contoh: Seminar Literasi Digital"
-                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                           placeholder="Contoh: Seminar Nasional Teknologi UNWAHAS"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Kategori</label>
+                        <label for="fieldKategori" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Kategori</label>
                         <input type="text" id="fieldKategori" name="kategori"
                                value="<?= htmlspecialchars($formData['kategori'], ENT_QUOTES, 'UTF-8') ?>"
-                               placeholder="Seminar / Workshop"
-                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                               placeholder="Seminar / Workshop / Rapat"
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Status</label>
+                        <label for="fieldStatus" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Status</label>
                         <select id="fieldStatus" name="status"
-                                class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                                class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                             <?php foreach ($allowedStatus as $stOpt): ?>
                                 <option value="<?= $stOpt ?>" <?= $formData['status'] === $stOpt ? 'selected' : '' ?>>
                                     <?= htmlspecialchars(labelStatusAcara($stOpt), ENT_QUOTES, 'UTF-8') ?>
@@ -755,311 +805,295 @@ require_once __DIR__ . '/../header.php';
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Fakultas</label>
+                        <label for="fieldFakultas" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Fakultas</label>
                         <input type="text" id="fieldFakultas" name="fakultas"
                                value="<?= htmlspecialchars($formData['fakultas'], ENT_QUOTES, 'UTF-8') ?>"
-                               placeholder="Fakultas..."
-                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                               placeholder="Fakultas Teknik / Universitas"
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Program Studi</label>
+                        <label for="fieldProdi" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Program Studi</label>
                         <input type="text" id="fieldProdi" name="program_studi"
                                value="<?= htmlspecialchars($formData['program_studi'], ENT_QUOTES, 'UTF-8') ?>"
-                               placeholder="Prodi / Unit"
-                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                               placeholder="Teknik Informatika / Semua Prodi"
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Lokasi</label>
-                        <input type="text" id="fieldLokasi" name="lokasi"
-                               value="<?= htmlspecialchars($formData['lokasi'], ENT_QUOTES, 'UTF-8') ?>"
-                               placeholder="Aula Utama / Ruang..."
-                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                        <label for="fieldPenyelenggara" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Penyelenggara</label>
+                        <input type="text" id="fieldPenyelenggara" name="penyelenggara"
+                               value="<?= htmlspecialchars($formData['penyelenggara'], ENT_QUOTES, 'UTF-8') ?>"
+                               placeholder="BEM / Panitia / Himpunan"
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Kuota Peserta</label>
+                        <label for="fieldKuota" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Kuota Peserta</label>
                         <input type="number" id="fieldKuota" name="kuota" min="0"
                                value="<?= (int) $formData['kuota'] ?>"
-                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Penyelenggara</label>
-                    <input type="text" id="fieldPenyelenggara" name="penyelenggara"
-                           value="<?= htmlspecialchars($formData['penyelenggara'], ENT_QUOTES, 'UTF-8') ?>"
-                           placeholder="Panitia / BEM / Fakultas"
-                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                    <label for="fieldLokasi" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Lokasi</label>
+                    <input type="text" id="fieldLokasi" name="lokasi"
+                           value="<?= htmlspecialchars($formData['lokasi'], ENT_QUOTES, 'UTF-8') ?>"
+                           placeholder="Aula Kampus 1 UNWAHAS / Ruang Rapat"
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                            Waktu Mulai <span class="text-rose-600">*</span>
-                        </label>
+                        <label for="fieldTglMulai" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Waktu Mulai *</label>
                         <input type="datetime-local" id="fieldTglMulai" name="tanggal_mulai" required
                                value="<?= htmlspecialchars($formData['tanggal_mulai'], ENT_QUOTES, 'UTF-8') ?>"
-                               class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Waktu Selesai</label>
+                        <label for="fieldTglSelesai" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Waktu Selesai</label>
                         <input type="datetime-local" id="fieldTglSelesai" name="tanggal_selesai"
                                value="<?= htmlspecialchars($formData['tanggal_selesai'], ENT_QUOTES, 'UTF-8') ?>"
-                               class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition">
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Deskripsi Kegiatan</label>
-                    <textarea id="fieldDeskripsi" name="deskripsi" rows="2"
-                              placeholder="Ringkasan agenda atau catatan acara..."
-                              class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 transition"><?= htmlspecialchars($formData['deskripsi'], ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <label for="fieldDeskripsi" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Deskripsi</label>
+                    <textarea id="fieldDeskripsi" name="deskripsi" rows="3"
+                              placeholder="Catatan atau informasi tambahan acara..."
+                              class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"><?= htmlspecialchars($formData['deskripsi'], ENT_QUOTES, 'UTF-8') ?></textarea>
                 </div>
             </div>
 
-            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end gap-2 shrink-0">
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
                 <button type="button" onclick="tutupModalAcara()"
                         class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">
                     Batal
                 </button>
-                <button type="submit" id="btnSubmitAcara"
-                        class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold shadow-2xs transition cursor-pointer">
-                    <?= $formData['id'] > 0 ? 'Simpan Perubahan' : 'Simpan Acara' ?>
+                <button type="submit"
+                        class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer">
+                    Simpan Acara
                 </button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- POP-UP KONFIRMASI HAPUS ACARA -->
-<div id="modalHapusAcara"
-     class="acara-modal-backdrop hidden"
-     role="dialog" aria-modal="true" aria-labelledby="modalHapusTitle">
-    <div id="modalHapusCard" class="acara-modal-panel anim-modal-card" style="max-width: 28rem;">
-        <div class="flex items-start justify-between gap-3 px-5 py-3.5 border-b border-slate-100 bg-white">
-            <div>
-                <h3 id="modalHapusTitle" class="text-base sm:text-lg font-extrabold text-rose-800">
-                    Yakin ingin menghapus acara ini?
-                </h3>
-                <p class="text-xs text-slate-500 mt-0.5">Tindakan ini akan menghapus data acara yang dipilih.</p>
-            </div>
+<!-- MODAL KONFIRMASI HAPUS ACARA -->
+<div id="modalHapusAcara" class="acara-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="judulModalHapus">
+    <div class="acara-modal-panel anim-modal-card" style="max-width: 28rem;">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+            <h3 id="judulModalHapus" class="text-base font-extrabold text-slate-900">Hapus Acara?</h3>
             <button type="button" onclick="tutupModalHapus()"
-                    class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center transition cursor-pointer">
+                    class="w-7 h-7 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 text-xs font-bold flex items-center justify-center transition cursor-pointer">
                 ✕
             </button>
         </div>
 
-        <div class="p-5">
-            <p id="hapusNamaAcara" class="text-sm font-bold text-slate-900 bg-rose-50/70 border border-rose-200/70 rounded-xl px-3.5 py-2.5 mb-4"></p>
+        <form method="POST" action="acara.php">
+            <input type="hidden" name="act" value="hapus_acara">
+            <input type="hidden" name="id" id="hapusAcaraId" value="0">
 
-            <form method="POST" action="acara.php" class="flex items-center justify-end gap-2">
-                <input type="hidden" name="act" value="hapus_acara">
-                <input type="hidden" id="hapusAcaraId" name="id" value="0">
+            <div class="p-5 text-xs sm:text-sm text-slate-600">
+                Acara <strong id="hapusAcaraJudul" class="text-slate-900">-</strong> akan dihapus permanen dari database jika belum memiliki data pendaftaran.
+            </div>
+
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button type="button" onclick="tutupModalHapus()"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition cursor-pointer">
+                        class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">
                     Batal
                 </button>
                 <button type="submit"
-                        class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer">
                     Ya, Hapus
                 </button>
-            </form>
-        </div>
+            </div>
+        </form>
     </div>
 </div>
 
 <script>
-let modeKelolaData = 'scan';
-
-function pindahKeBody(el) {
-    if (el && el.parentElement !== document.body) {
-        document.body.appendChild(el);
-    }
-}
+const MODE_STORAGE_KEY = 'hadiracara_mode_kelola_acara';
+let modeKelolaAktif = 'scan';
 
 function ubahModeKelolaData(mode) {
-    modeKelolaData = ['scan', 'edit', 'hapus'].includes(mode) ? mode : 'scan';
-    document.body.setAttribute('data-mode-kelola', modeKelolaData);
+    const allowed = ['scan', 'edit', 'hapus'];
+    modeKelolaAktif = allowed.includes(mode) ? mode : 'scan';
+    document.body.setAttribute('data-mode-kelola', modeKelolaAktif);
+
+    const sel = document.getElementById('selectKelolaData');
+    if (sel && sel.value !== modeKelolaAktif) {
+        sel.value = modeKelolaAktif;
+    }
+
+    try {
+        localStorage.setItem(MODE_STORAGE_KEY, modeKelolaAktif);
+    } catch (e) {}
 
     const badge = document.getElementById('badgeModeAktif');
-    const hints = document.querySelectorAll('.card-aksi-hint');
-
-    if (modeKelolaData === 'edit') {
-        if (badge) {
-            badge.className = 'inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200/80';
-            badge.textContent = 'Mode: Edit Data Acara (Klik Card)';
+    const cfg = {
+        scan: {
+            text: 'Mode: Masuk Ruang Scan',
+            hint: 'Buka Ruang Scan →',
+            cls: 'inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80',
+            hintCls: 'card-aksi-hint font-bold text-emerald-700'
+        },
+        edit: {
+            text: 'Mode: Edit Data Acara',
+            hint: 'Edit Acara →',
+            cls: 'inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200/80',
+            hintCls: 'card-aksi-hint font-bold text-sky-700'
+        },
+        hapus: {
+            text: 'Mode: Hapus Acara',
+            hint: 'Hapus Acara →',
+            cls: 'inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80',
+            hintCls: 'card-aksi-hint font-bold text-rose-700'
         }
-        hints.forEach(h => {
-            h.className = 'card-aksi-hint font-bold text-sky-700';
-            h.textContent = 'Klik untuk Edit ✎';
-        });
-    } else if (modeKelolaData === 'hapus') {
-        if (badge) {
-            badge.className = 'inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80';
-            badge.textContent = 'Mode: Hapus Acara (Klik Card)';
-        }
-        hints.forEach(h => {
-            h.className = 'card-aksi-hint font-bold text-rose-700';
-            h.textContent = 'Klik untuk Hapus';
-        });
-    } else {
-        if (badge) {
-            badge.className = 'inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80';
-            badge.textContent = 'Mode: Masuk Ruang Scan';
-        }
-        hints.forEach(h => {
-            h.className = 'card-aksi-hint font-bold text-emerald-700';
-            h.textContent = 'Buka Ruang Scan →';
-        });
+    }[modeKelolaAktif];
+
+    if (badge) {
+        badge.className = cfg.cls;
+        badge.textContent = cfg.text;
     }
-}
 
-function tampilkanModalAcara() {
-    const modal = document.getElementById('modalFormAcara');
-    const card  = document.getElementById('modalFormAcaraCard');
-    if (!modal) return;
-    pindahKeBody(modal);
-    modal.classList.remove('hidden');
-    document.body.classList.add('overflow-hidden');
-    if (card) {
-        card.classList.remove('anim-modal-card');
-        void card.offsetWidth;
-        card.classList.add('anim-modal-card');
-    }
-}
-
-function tutupModalAcara() {
-    const modal = document.getElementById('modalFormAcara');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    document.body.classList.remove('overflow-hidden');
-}
-
-function pastikanOpsiStatus(val) {
-    const sel = document.getElementById('fieldStatus');
-    if (!sel || !val) return;
-    const exists = Array.from(sel.options).some(opt => opt.value === val);
-    if (!exists) {
-        const opt = document.createElement('option');
-        opt.value = val;
-        opt.textContent = val.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-        sel.appendChild(opt);
-    }
-    sel.value = val;
-}
-
-function bukaModalTambahAcara() {
-    document.getElementById('modalAcaraTitle').textContent = 'Tambah Acara Baru';
-    document.getElementById('modalAcaraSub').textContent   = 'Lengkapi detail acara baru lalu simpan';
-    document.getElementById('btnSubmitAcara').textContent  = 'Simpan Acara';
-
-    document.getElementById('fieldAcaraId').value       = '0';
-    document.getElementById('fieldJudul').value          = '';
-    document.getElementById('fieldKategori').value       = '';
-    pastikanOpsiStatus('draft');
-    document.getElementById('fieldFakultas').value       = '';
-    document.getElementById('fieldProdi').value          = '';
-    document.getElementById('fieldLokasi').value         = '';
-    document.getElementById('fieldKuota').value          = '100';
-    document.getElementById('fieldPenyelenggara').value  = '';
-    document.getElementById('fieldTglMulai').value       = '';
-    document.getElementById('fieldTglSelesai').value     = '';
-    document.getElementById('fieldDeskripsi').value      = '';
-
-    tampilkanModalAcara();
-    setTimeout(() => document.getElementById('fieldJudul')?.focus(), 60);
-}
-
-function bukaModalEditDariData(data) {
-    if (!data) return;
-    document.getElementById('modalAcaraTitle').textContent = 'Edit Data Acara';
-    document.getElementById('modalAcaraSub').textContent   = 'Mengubah acara #' + (data.id || '');
-    document.getElementById('btnSubmitAcara').textContent  = 'Simpan Perubahan';
-
-    document.getElementById('fieldAcaraId').value       = data.id || 0;
-    document.getElementById('fieldJudul').value          = data.judul || '';
-    document.getElementById('fieldKategori').value       = data.kategori || '';
-    pastikanOpsiStatus(data.status || 'draft');
-    document.getElementById('fieldFakultas').value       = data.fakultas || '';
-    document.getElementById('fieldProdi').value          = data.program_studi || '';
-    document.getElementById('fieldLokasi').value         = data.lokasi || '';
-    document.getElementById('fieldKuota').value          = data.kuota ?? 0;
-    document.getElementById('fieldPenyelenggara').value  = data.penyelenggara || '';
-    document.getElementById('fieldTglMulai').value       = data.tanggal_mulai || '';
-    document.getElementById('fieldTglSelesai').value     = data.tanggal_selesai || '';
-    document.getElementById('fieldDeskripsi').value      = data.deskripsi || '';
-
-    tampilkanModalAcara();
-    setTimeout(() => document.getElementById('fieldJudul')?.focus(), 60);
-}
-
-function bukaModalHapusDariData(data) {
-    if (!data) return;
-    document.getElementById('hapusAcaraId').value = data.id || 0;
-    document.getElementById('hapusNamaAcara').textContent = (data.judul || 'Acara #' + (data.id || '')) + ' (#' + (data.id || '') + ')';
-
-    const modal = document.getElementById('modalHapusAcara');
-    const card  = document.getElementById('modalHapusCard');
-    if (!modal) return;
-    pindahKeBody(modal);
-    modal.classList.remove('hidden');
-    document.body.classList.add('overflow-hidden');
-    if (card) {
-        card.classList.remove('anim-modal-card');
-        void card.offsetWidth;
-        card.classList.add('anim-modal-card');
-    }
-}
-
-function tutupModalHapus() {
-    const modal = document.getElementById('modalHapusAcara');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    document.body.classList.remove('overflow-hidden');
+    document.querySelectorAll('#gridCardAcara .acara-card .card-aksi-hint').forEach(el => {
+        el.className = cfg.hintCls;
+        el.textContent = cfg.hint;
+    });
 }
 
 function klikCardAcara(cardEl) {
     if (!cardEl) return;
-
-    if (modeKelolaData === 'edit') {
-        try {
-            const data = JSON.parse(cardEl.getAttribute('data-acara') || '{}');
-            bukaModalEditDariData(data);
-        } catch (e) {}
-        return;
+    let data = {};
+    try {
+        data = JSON.parse(cardEl.getAttribute('data-acara') || '{}');
+    } catch (e) {
+        data = {};
     }
 
-    if (modeKelolaData === 'hapus') {
-        try {
-            const data = JSON.parse(cardEl.getAttribute('data-acara') || '{}');
-            bukaModalHapusDariData(data);
-        } catch (e) {}
-        return;
-    }
-
-    const url = cardEl.getAttribute('data-ruang-url');
-    if (url) {
-        window.location.href = url;
+    if (modeKelolaAktif === 'edit') {
+        bukaModalEditAcara(data);
+    } else if (modeKelolaAktif === 'hapus') {
+        bukaModalHapusAcara(data.id || 0, data.judul || '-');
+    } else {
+        const url = cardEl.getAttribute('data-ruang-url');
+        if (url) {
+            window.location.href = url;
+        }
     }
 }
 
-window.addEventListener('DOMContentLoaded', function () {
-    pindahKeBody(document.getElementById('modalFormAcara'));
-    pindahKeBody(document.getElementById('modalHapusAcara'));
-    ubahModeKelolaData('scan');
+function bukaModalTambahAcara() {
+    const modal = document.getElementById('modalFormAcara');
+    if (!modal) return;
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+
+    document.getElementById('judulModalAcara').textContent = 'Tambah Acara Baru';
+    document.getElementById('fieldAcaraId').value = '0';
+    document.getElementById('fieldJudul').value = '';
+    document.getElementById('fieldKategori').value = '';
+    document.getElementById('fieldStatus').value = 'draft';
+    document.getElementById('fieldFakultas').value = '';
+    document.getElementById('fieldProdi').value = '';
+    document.getElementById('fieldPenyelenggara').value = '';
+    document.getElementById('fieldKuota').value = '100';
+    document.getElementById('fieldLokasi').value = '';
+    document.getElementById('fieldTglMulai').value = '';
+    document.getElementById('fieldTglSelesai').value = '';
+    document.getElementById('fieldDeskripsi').value = '';
+
+    modal.classList.remove('hidden');
+}
+
+function bukaModalEditAcara(data) {
+    const modal = document.getElementById('modalFormAcara');
+    if (!modal) return;
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+
+    document.getElementById('judulModalAcara').textContent = 'Edit Data Acara';
+    document.getElementById('fieldAcaraId').value = String(data.id || 0);
+    document.getElementById('fieldJudul').value = data.judul || '';
+    document.getElementById('fieldKategori').value = data.kategori || '';
+    document.getElementById('fieldStatus').value = data.status || 'draft';
+    document.getElementById('fieldFakultas').value = data.fakultas || '';
+    document.getElementById('fieldProdi').value = data.program_studi || '';
+    document.getElementById('fieldPenyelenggara').value = data.penyelenggara || '';
+    document.getElementById('fieldKuota').value = String(data.kuota ?? 0);
+    document.getElementById('fieldLokasi').value = data.lokasi || '';
+    document.getElementById('fieldTglMulai').value = data.tanggal_mulai || '';
+    document.getElementById('fieldTglSelesai').value = data.tanggal_selesai || '';
+    document.getElementById('fieldDeskripsi').value = data.deskripsi || '';
+
+    modal.classList.remove('hidden');
+}
+
+function tutupModalAcara() {
+    const modal = document.getElementById('modalFormAcara');
+    if (modal) modal.classList.add('hidden');
+}
+
+function bukaModalHapusAcara(id, judul) {
+    const modal = document.getElementById('modalHapusAcara');
+    if (!modal) return;
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+
+    document.getElementById('hapusAcaraId').value = String(id || 0);
+    document.getElementById('hapusAcaraJudul').textContent = judul || '-';
+    modal.classList.remove('hidden');
+}
+
+function tutupModalHapus() {
+    const modal = document.getElementById('modalHapusAcara');
+    if (modal) modal.classList.add('hidden');
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    let savedMode = 'scan';
+    try {
+        savedMode = localStorage.getItem(MODE_STORAGE_KEY) || 'scan';
+    } catch (e) {}
+    ubahModeKelolaData(savedMode);
+
     <?php if ($openModalOnLoad): ?>
-    tampilkanModalAcara();
+    const mAc = document.getElementById('modalFormAcara');
+    if (mAc) {
+        if (mAc.parentElement !== document.body) document.body.appendChild(mAc);
+        mAc.classList.remove('hidden');
+    }
     <?php endif; ?>
+
+    const searchInput = document.getElementById('cariAcaraLive');
+    const infoEl = document.getElementById('infoJumlahAcara');
+    const cards = Array.from(document.querySelectorAll('#gridCardAcara .acara-card'));
+
+    if (searchInput && cards.length > 0) {
+        searchInput.addEventListener('input', function () {
+            const q = this.value.trim().toLowerCase();
+            let visible = 0;
+            cards.forEach(card => {
+                const match = !q || card.textContent.toLowerCase().includes(q);
+                card.classList.toggle('hidden', !match);
+                if (match) visible++;
+            });
+            if (infoEl) {
+                infoEl.textContent = 'Menampilkan ' + visible + ' acara';
+            }
+        });
+    }
 });
 
-document.getElementById('modalFormAcara')?.addEventListener('click', function (e) {
-    if (e.target === this) tutupModalAcara();
-});
-
-document.getElementById('modalHapusAcara')?.addEventListener('click', function (e) {
-    if (e.target === this) tutupModalHapus();
+document.addEventListener('click', function (e) {
+    const mForm = document.getElementById('modalFormAcara');
+    const mHapus = document.getElementById('modalHapusAcara');
+    if (mForm && !mForm.classList.contains('hidden') && e.target === mForm) {
+        tutupModalAcara();
+    }
+    if (mHapus && !mHapus.classList.contains('hidden') && e.target === mHapus) {
+        tutupModalHapus();
+    }
 });
 
 document.addEventListener('keydown', function (e) {
@@ -1068,30 +1102,6 @@ document.addEventListener('keydown', function (e) {
         tutupModalHapus();
     }
 });
-
-(function initLiveFilterAcara() {
-    const input = document.getElementById('cariAcaraLive');
-    const info  = document.getElementById('infoJumlahAcara');
-    const cards = document.querySelectorAll('#gridCardAcara .acara-card');
-    if (!input || !cards.length) return;
-
-    input.addEventListener('input', function () {
-        const q = input.value.trim().toLowerCase();
-        let visible = 0;
-
-        cards.forEach(card => {
-            const match = !q || card.textContent.toLowerCase().includes(q);
-            card.style.display = match ? '' : 'none';
-            if (match) visible++;
-        });
-
-        if (info) {
-            info.textContent = q
-                ? `Menampilkan ${visible} dari ${cards.length} acara`
-                : `Menampilkan ${cards.length} acara`;
-        }
-    });
-})();
 </script>
 
 <?php require_once __DIR__ . '/../footer.php'; ?>

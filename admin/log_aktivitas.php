@@ -10,8 +10,10 @@ $pageTitle = 'Log Aktivitas';
 $activeNav = 'log_aktivitas';
 $subLabel  = 'Riwayat aktivitas pengguna, check-in absensi, manajemen acara, dan perubahan data sistem';
 
-$qSearch = trim((string) ($_GET['q'] ?? ''));
+$qSearch    = trim((string) ($_GET['q'] ?? ''));
 $aksiFilter = trim((string) ($_GET['aksi'] ?? ''));
+$perPage    = 15;
+$page       = max(1, (int) ($_GET['page'] ?? 1));
 
 function adaKolomWaktuLog(mysqli $koneksi): string
 {
@@ -23,6 +25,86 @@ function adaKolomWaktuLog(mysqli $koneksi): string
         }
     }
     return '';
+}
+
+function styleAksiLog(string $aksi): array
+{
+    $key = strtolower(trim($aksi));
+
+    // Logout: kuning/amber
+    if (str_contains($key, 'logout') || str_contains($key, 'keluar')) {
+        return [
+            'web'   => 'bg-amber-50 text-amber-800 border-amber-200/80',
+            'print' => 'background-color: #fef3c7; color: #92400e;',
+        ];
+    }
+
+    // Login: biru keunguan/indigo
+    if (str_contains($key, 'login') || str_contains($key, 'masuk')) {
+        return [
+            'web'   => 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
+            'print' => 'background-color: #e0e7ff; color: #3730a3;',
+        ];
+    }
+
+    // Hapus / batal / gagal / error: merah rose
+    if (
+        str_contains($key, 'hapus') ||
+        str_contains($key, 'delete') ||
+        str_contains($key, 'batal') ||
+        str_contains($key, 'gagal') ||
+        str_contains($key, 'error')
+    ) {
+        return [
+            'web'   => 'bg-rose-50 text-rose-800 border-rose-200/80',
+            'print' => 'background-color: #ffe4e6; color: #9f1239;',
+        ];
+    }
+
+    // Edit / update / ubah / koreksi: biru sky
+    if (
+        str_contains($key, 'edit') ||
+        str_contains($key, 'update') ||
+        str_contains($key, 'ubah') ||
+        str_contains($key, 'koreksi')
+    ) {
+        return [
+            'web'   => 'bg-sky-50 text-sky-800 border-sky-200/80',
+            'print' => 'background-color: #e0f2fe; color: #075985;',
+        ];
+    }
+
+    // Check-in / scan / hadir / absen: hijau emerald
+    if (
+        str_contains($key, 'checkin') ||
+        str_contains($key, 'hadir') ||
+        str_contains($key, 'scan') ||
+        str_contains($key, 'absen')
+    ) {
+        return [
+            'web'   => 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+            'print' => 'background-color: #d1fae5; color: #065f46;',
+        ];
+    }
+
+    // Tambah / create / buat / upload: hijau teal
+    if (
+        str_contains($key, 'tambah') ||
+        str_contains($key, 'create') ||
+        str_contains($key, 'buat') ||
+        str_contains($key, 'upload')
+    ) {
+        return [
+            'web'   => 'bg-teal-50 text-teal-800 border-teal-200/80',
+            'print' => 'background-color: #ccfbf1; color: #115e59;',
+        ];
+    }
+
+    // Aksi lainnya: ungu violet
+    return [
+        'web'   => 'bg-violet-50 text-violet-800 border-violet-200/80',
+        'print' => 'background-color: #ede9fe; color: #5b21b6;',
+    ];
 }
 
 $waktuCol = adaKolomWaktuLog($koneksi);
@@ -40,13 +122,57 @@ if ($aksiFilter !== '') {
 }
 
 if ($qSearch !== '') {
-    $whereParts[] = "(la.aksi LIKE ? OR la.deskripsi LIKE ? OR la.ip_address LIKE ? OR COALESCE(u.name, '') LIKE ? OR COALESCE(u.nim_nik, '') LIKE ?)";
-    $types       .= 'sssss';
-    $like         = '%' . $qSearch . '%';
+    $whereParts[] = "(
+        COALESCE(la.aksi, '') LIKE ?
+        OR COALESCE(la.deskripsi, '') LIKE ?
+        OR COALESCE(la.ip_address, '') LIKE ?
+        OR COALESCE(u.name, '') LIKE ?
+        OR COALESCE(u.nim_nik, '') LIKE ?
+    )";
+    $types .= 'sssss';
+    $like   = '%' . $qSearch . '%';
     array_push($params, $like, $like, $like, $like, $like);
 }
 
 $whereSql = !empty($whereParts) ? ('WHERE ' . implode(' AND ', $whereParts)) : '';
+
+$sqlCount = "
+    SELECT COUNT(*) AS total
+    FROM log_aktivitas la
+    LEFT JOIN users u ON u.id = la.user_id
+    {$whereSql}
+";
+
+$totalRecords = 0;
+if (!empty($params)) {
+    $stmtCnt = mysqli_prepare($koneksi, $sqlCount);
+    if ($stmtCnt) {
+        mysqli_stmt_bind_param($stmtCnt, $types, ...$params);
+        mysqli_stmt_execute($stmtCnt);
+        $resCnt = mysqli_stmt_get_result($stmtCnt);
+        if ($rowCnt = mysqli_fetch_assoc($resCnt)) {
+            $totalRecords = (int) $rowCnt['total'];
+        }
+        mysqli_stmt_close($stmtCnt);
+    }
+} else {
+    if ($resCnt = mysqli_query($koneksi, $sqlCount)) {
+        if ($rowCnt = mysqli_fetch_assoc($resCnt)) {
+            $totalRecords = (int) $rowCnt['total'];
+        }
+    }
+}
+
+$totalPages = max(1, (int) ceil($totalRecords / $perPage));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $perPage;
+
+$isExportOrPrint = (isset($_GET['export']) && $_GET['export'] === 'excel')
+    || (isset($_GET['print_view']) && $_GET['print_view'] === '1');
+
+$limitSql = $isExportOrPrint ? '' : "LIMIT {$perPage} OFFSET {$offset}";
 
 $sqlLog = "
     SELECT
@@ -63,6 +189,7 @@ $sqlLog = "
     LEFT JOIN users u ON u.id = la.user_id
     {$whereSql}
     ORDER BY {$orderBy}
+    {$limitSql}
 ";
 
 $logRows = [];
@@ -85,7 +212,6 @@ if (!empty($params)) {
     }
 }
 
-// Daftar jenis aksi untuk filter dropdown
 $aksiList = [];
 if ($resAk = mysqli_query($koneksi, "SELECT DISTINCT aksi FROM log_aktivitas WHERE aksi IS NOT NULL AND aksi <> '' ORDER BY aksi ASC")) {
     while ($akRow = mysqli_fetch_assoc($resAk)) {
@@ -95,8 +221,8 @@ if ($resAk = mysqli_query($koneksi, "SELECT DISTINCT aksi FROM log_aktivitas WHE
 
 function renderLaporanLogHtml(array $rows, string $qSearch, string $aksiFilter, bool $autoPrint = false): string
 {
-    $totalLog     = count($rows);
-    $filterInfo   = [];
+    $totalLog   = count($rows);
+    $filterInfo = [];
     if ($aksiFilter !== '') {
         $filterInfo[] = 'Aksi: ' . $aksiFilter;
     }
@@ -134,7 +260,11 @@ function renderLaporanLogHtml(array $rows, string $qSearch, string $aksiFilter, 
         }
         .data-table td.center { text-align: center; }
         .data-table tr.zebra td.cell-item { background-color: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .aksi-tag { background-color: #ecfdf5; color: #065f46; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .aksi-tag {
+            font-weight: bold;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
         .footer-note { margin-top: 12px; font-size: 9pt; color: #64748b; }
         .print-toolbar { margin-bottom: 16px; display: flex; gap: 8px; justify-content: flex-end; }
         .btn-p { background: #047857; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 12px; }
@@ -155,7 +285,7 @@ function renderLaporanLogHtml(array $rows, string $qSearch, string $aksiFilter, 
 
     $html .= "<table class=\"data-table\">";
     $html .= "<tr><td colspan=\"6\" class=\"title-cell\">LAPORAN LOG AKTIVITAS SISTEM — UNWAHAS</td></tr>";
-    $html .= "<tr><td colspan=\"6\" class=\"subtitle-cell\">Rekapitulasi Jejak Aktivitas Pengguna & Operasional Acara</td></tr>";
+    $html .= "<tr><td colspan=\"6\" class=\"subtitle-cell\">Rekapitulasi Jejak Aktivitas Pengguna &amp; Operasional Acara</td></tr>";
     $html .= "<tr><td class=\"meta-cell-lbl\">Filter Aktif</td><td colspan=\"5\" class=\"meta-cell-val\">: {$filterText}</td></tr>";
     $html .= "<tr><td class=\"meta-cell-lbl\">Total Catatan</td><td colspan=\"5\" class=\"meta-cell-val\">: <strong>{$totalLog} Log</strong></td></tr>";
     $html .= "<tr class=\"spacer-row\"><td colspan=\"6\"></td></tr>";
@@ -174,15 +304,17 @@ function renderLaporanLogHtml(array $rows, string $qSearch, string $aksiFilter, 
     } else {
         $no = 1;
         foreach ($rows as $idx => $rw) {
-            $wTxt   = !empty($rw['waktu_log']) ? date('d M Y H:i:s', strtotime($rw['waktu_log'])) : '-';
-            $uTxt   = ($rw['nama_user'] ?: '-') . (!empty($rw['nim_nik']) && $rw['nim_nik'] !== '-' ? ' (' . $rw['nim_nik'] . ')' : '');
-            $rowCls = ($idx % 2 === 1) ? ' class="zebra"' : '';
+            $wTxt     = !empty($rw['waktu_log']) ? date('d M Y H:i:s', strtotime($rw['waktu_log'])) : '-';
+            $uTxt     = ($rw['nama_user'] ?: '-') . (!empty($rw['nim_nik']) && $rw['nim_nik'] !== '-' ? ' (' . $rw['nim_nik'] . ')' : '');
+            $rowCls   = ($idx % 2 === 1) ? ' class="zebra"' : '';
+            $stAksi   = styleAksiLog((string) ($rw['aksi'] ?? ''));
+            $aksiAttr = htmlspecialchars($stAksi['print'], ENT_QUOTES, 'UTF-8');
 
             $html .= "<tr{$rowCls}>";
             $html .= "<td class=\"cell-item center\">" . ($no++) . "</td>";
             $html .= "<td class=\"cell-item\">" . htmlspecialchars($wTxt, ENT_QUOTES, 'UTF-8') . "</td>";
             $html .= "<td class=\"cell-item\">" . htmlspecialchars($uTxt, ENT_QUOTES, 'UTF-8') . "</td>";
-            $html .= "<td class=\"cell-item center aksi-tag\">" . htmlspecialchars($rw['aksi'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
+            $html .= "<td class=\"cell-item center aksi-tag\" style=\"{$aksiAttr}\">" . htmlspecialchars($rw['aksi'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
             $html .= "<td class=\"cell-item\">" . htmlspecialchars($rw['deskripsi'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
             $html .= "<td class=\"cell-item center\">" . htmlspecialchars($rw['ip_address'] ?: '-', ENT_QUOTES, 'UTF-8') . "</td>";
             $html .= "</tr>";
@@ -207,6 +339,13 @@ if ($qSearch !== '') {
 }
 if ($aksiFilter !== '') {
     $queryParams['aksi'] = $aksiFilter;
+}
+
+function buildPageUrl(int $targetPage, array $baseParams): string
+{
+    $params         = $baseParams;
+    $params['page'] = $targetPage;
+    return 'log_aktivitas.php?' . http_build_query($params);
 }
 
 $excelUrl = '?' . http_build_query(array_merge($queryParams, ['export' => 'excel']));
@@ -242,10 +381,10 @@ require_once __DIR__ . '/../header.php';
         <div class="min-w-0">
             <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-800">
                 <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-                Audit & Jejak Sistem • HadirAcara UNWAHAS
+                Audit &amp; Jejak Sistem • HadirAcara UNWAHAS
             </div>
             <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 break-words">
-                Log Aktivitas Pengguna & Sistem
+                Log Aktivitas Pengguna &amp; Sistem
             </h2>
             <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
                 Pantau seluruh aktivitas check-in, absensi manual, pengelolaan acara, dan perubahan data.
@@ -254,7 +393,7 @@ require_once __DIR__ . '/../header.php';
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
             <span class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">
-                <?= count($logRows) ?> Catatan
+                <?= $totalRecords ?> Catatan
             </span>
 
             <div class="relative">
@@ -289,7 +428,7 @@ require_once __DIR__ . '/../header.php';
 <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-6 shadow-2xs">
     <form method="GET" action="log_aktivitas.php" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
         <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
-            <select name="aksi"
+            <select name="aksi" onchange="this.form.submit()"
                     class="w-full sm:w-52 px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 <option value="">Semua Aksi</option>
                 <?php foreach ($aksiList as $ak): ?>
@@ -339,7 +478,8 @@ require_once __DIR__ . '/../header.php';
                             </td>
                         </tr>
                     <?php else: ?>
-                        <?php $noL = 1; foreach ($logRows as $lg): ?>
+                        <?php $noL = $offset + 1; foreach ($logRows as $lg): ?>
+                            <?php $stAksiWeb = styleAksiLog((string) ($lg['aksi'] ?? '')); ?>
                             <tr class="hover:bg-slate-50/70 transition">
                                 <td class="py-3 px-3 text-slate-500 whitespace-nowrap"><?= $noL++ ?></td>
                                 <td class="py-3 px-3 text-slate-600 whitespace-nowrap">
@@ -353,7 +493,7 @@ require_once __DIR__ . '/../header.php';
                                     </div>
                                 </td>
                                 <td class="py-3 px-3 whitespace-nowrap">
-                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border <?= htmlspecialchars($stAksiWeb['web'], ENT_QUOTES, 'UTF-8') ?>">
                                         <?= htmlspecialchars($lg['aksi'] ?: '-', ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </td>
@@ -370,6 +510,77 @@ require_once __DIR__ . '/../header.php';
             </table>
         </div>
     </div>
+
+    <?php if ($totalPages > 1): ?>
+        <?php
+        $startShow = $totalRecords > 0 ? ($offset + 1) : 0;
+        $endShow   = min($offset + $perPage, $totalRecords);
+        $winStart  = max(1, $page - 2);
+        $winEnd    = min($totalPages, $page + 2);
+        ?>
+        <div class="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-slate-500">
+                Menampilkan <strong class="text-slate-800"><?= $startShow ?>–<?= $endShow ?></strong> dari <strong class="text-slate-800"><?= $totalRecords ?></strong> catatan (maks. 15 per halaman)
+            </div>
+
+            <nav class="flex flex-wrap items-center gap-1.5" aria-label="Pagination Log Aktivitas">
+                <?php if ($page > 1): ?>
+                    <a href="<?= htmlspecialchars(buildPageUrl($page - 1, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                        ← Sebelumnya
+                    </a>
+                <?php else: ?>
+                    <span class="px-3 py-1.5 rounded-xl bg-slate-50 text-slate-400 border border-slate-200/70 text-xs font-semibold cursor-not-allowed">
+                        ← Sebelumnya
+                    </span>
+                <?php endif; ?>
+
+                <?php if ($winStart > 1): ?>
+                    <a href="<?= htmlspecialchars(buildPageUrl(1, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 border border-slate-200 text-xs font-bold transition">
+                        1
+                    </a>
+                    <?php if ($winStart > 2): ?>
+                        <span class="px-1.5 text-slate-400 text-xs">…</span>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <?php for ($p = $winStart; $p <= $winEnd; $p++): ?>
+                    <?php if ($p === $page): ?>
+                        <span class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white border border-emerald-700 text-xs font-extrabold shadow-2xs">
+                            <?= $p ?>
+                        </span>
+                    <?php else: ?>
+                        <a href="<?= htmlspecialchars(buildPageUrl($p, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                           class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                            <?= $p ?>
+                        </a>
+                    <?php endif; ?>
+                <?php endfor; ?>
+
+                <?php if ($winEnd < $totalPages): ?>
+                    <?php if ($winEnd < $totalPages - 1): ?>
+                        <span class="px-1.5 text-slate-400 text-xs">…</span>
+                    <?php endif; ?>
+                    <a href="<?= htmlspecialchars(buildPageUrl($totalPages, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 border border-slate-200 text-xs font-bold transition">
+                        <?= $totalPages ?>
+                    </a>
+                <?php endif; ?>
+
+                <?php if ($page < $totalPages): ?>
+                    <a href="<?= htmlspecialchars(buildPageUrl($page + 1, $queryParams), ENT_QUOTES, 'UTF-8') ?>"
+                       class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 text-xs font-bold transition">
+                        Selanjutnya →
+                    </a>
+                <?php else: ?>
+                    <span class="px-3 py-1.5 rounded-xl bg-slate-50 text-slate-400 border border-slate-200/70 text-xs font-semibold cursor-not-allowed">
+                        Selanjutnya →
+                    </span>
+                <?php endif; ?>
+            </nav>
+        </div>
+    <?php endif; ?>
 </div>
 
 <script>

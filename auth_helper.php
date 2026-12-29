@@ -40,6 +40,13 @@ function isCurrentRequestHttps(): bool
         || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
 }
 
+function normalizeRoleName(string $role): string
+{
+    $clean = strtolower(trim($role));
+    $clean = str_replace(['-', ' '], '_', $clean);
+    return $clean;
+}
+
 function getRememberSecretKey(?mysqli $koneksi = null): string
 {
     $dbName = '';
@@ -63,7 +70,6 @@ function setRememberCookie(array $user, ?mysqli $koneksi = null, int $days = 30)
 
     $exp    = time() + (max(1, $days) * 86400);
     $secret = getRememberSecretKey($koneksi);
-    // Ikatan ke user_id, exp, dan potongan hash password agar otomatis batal jika password berubah
     $data   = $userId . '.' . $exp . '.' . substr(hash('sha256', $passHash), 0, 16);
     $sig    = hash_hmac('sha256', $data, $secret);
     $token  = base64_encode($data . '.' . $sig);
@@ -168,47 +174,62 @@ function restoreSessionFromRememberCookie(): void
         return;
     }
 
+    $normRole = normalizeRoleName((string) ($user['role'] ?? ''));
+    if ($normRole === '') {
+        clearRememberCookie();
+        return;
+    }
+
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['name']    = $user['name'];
     $_SESSION['email']   = $user['email'];
     $_SESSION['nim_nik'] = $user['nim_nik'];
-    $_SESSION['role']    = $user['role'];
+    $_SESSION['role']    = $normRole;
 }
 
 restoreSessionFromRememberCookie();
 
 function redirectByRole(string $role): void
 {
-    switch ($role) {
+    $normRole   = normalizeRoleName($role);
+    $currentUri = (string) ($_SERVER['PHP_SELF'] ?? '');
+
+    switch ($normRole) {
+        case 'super_admin':
         case 'admin':
-            header('Location: ' . baseUrl('admin/dashboard.php'));
-            exit;
-        case 'petugas':
-            header('Location: ' . baseUrl('petugas/dashboard.php'));
-            exit;
-        case 'peserta':
-            header('Location: ' . baseUrl('peserta/acara_saya.php'));
-            exit;
+            $target = baseUrl('admin/dashboard.php');
+            if (!str_ends_with($currentUri, '/admin/dashboard.php')) {
+                header('Location: ' . $target);
+                exit;
+            }
+            return;
         default:
-            header('Location: ' . baseUrl('login.php'));
-            exit;
+            if (!str_ends_with($currentUri, '/login.php')) {
+                header('Location: ' . baseUrl('login.php'));
+                exit;
+            }
+            return;
     }
 }
 
 function requireLogin(): void
 {
     if (empty($_SESSION['user_id'])) {
-        header('Location: ' . baseUrl('login.php?error=belum_login'));
-        exit;
+        $currentUri = (string) ($_SERVER['PHP_SELF'] ?? '');
+        if (!str_ends_with($currentUri, '/login.php')) {
+            header('Location: ' . baseUrl('login.php?error=belum_login'));
+            exit;
+        }
     }
 }
 
 function requireRole(array $allowedRoles): void
 {
     requireLogin();
-    $role = $_SESSION['role'] ?? '';
-    if (!in_array($role, $allowedRoles, true)) {
+    $role          = normalizeRoleName((string) ($_SESSION['role'] ?? ''));
+    $normalizedSet = array_map('normalizeRoleName', $allowedRoles);
+    if (!in_array($role, $normalizedSet, true)) {
         http_response_code(403);
         exit('Akses ditolak: Anda tidak memiliki izin untuk halaman ini.');
     }
