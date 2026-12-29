@@ -1,7 +1,4 @@
 <?php
-ini_set('display_errors', '1');
-error_reporting(E_ALL);
-
 require_once __DIR__ . '/../koneksi.php';
 require_once __DIR__ . '/../auth_helper.php';
 requireRole(['admin']);
@@ -94,6 +91,55 @@ function labelStatusAcara(string $st): string
     };
 }
 
+/**
+ * Sinkronisasi status acara mengikuti jadwal (otomatis).
+ *
+ * - tanggal_selesai sudah lewat  -> status 'selesai'  (acara tertutup otomatis)
+ * - sekarang berada di rentang   -> status 'sedang_berlangsung'
+ *
+ * Hanya menyentuh status yang masih berjalan. 'draft', 'dibatalkan', dan
+ * 'selesai' yang sudah ditetapkan panitia tidak ditimpa, sehingga admin tetap
+ * bisa menutup lebih awal atau membatalkan tanpa dilawan sistem.
+ *
+ * Mengembalikan jumlah acara yang otomatis ditandai selesai.
+ */
+function sinkronStatusAcaraOtomatis(mysqli $koneksi, bool $adaTglSelesai): int
+{
+    if (!$adaTglSelesai) {
+        return 0;
+    }
+
+    $ditutup = 0;
+
+    try {
+        // 1) Lewat waktu selesai -> selesai (otomatis)
+        if (mysqli_query($koneksi, "
+            UPDATE acara
+               SET status = 'selesai'
+             WHERE status IN ('aktif', 'pendaftaran_dibuka', 'pendaftaran_ditutup', 'sedang_berlangsung')
+               AND tanggal_selesai IS NOT NULL
+               AND tanggal_selesai < NOW()
+        ")) {
+            $ditutup = (int) mysqli_affected_rows($koneksi);
+        }
+
+        // 2) Jadi masuk rentang jadwal -> sedang berlangsung
+        mysqli_query($koneksi, "
+            UPDATE acara
+               SET status = 'sedang_berlangsung'
+             WHERE status IN ('aktif', 'pendaftaran_dibuka', 'pendaftaran_ditutup')
+               AND tanggal_mulai IS NOT NULL
+               AND tanggal_selesai IS NOT NULL
+               AND tanggal_mulai <= NOW()
+               AND tanggal_selesai >= NOW()
+        ");
+    } catch (mysqli_sql_exception $ex) {
+        return 0;
+    }
+
+    return $ditutup;
+}
+
 $hasAdminId       = columnExistsAcara($koneksi, 'acara', 'admin_id');
 $hasKategori      = columnExistsAcara($koneksi, 'acara', 'kategori');
 $hasFakultas      = columnExistsAcara($koneksi, 'acara', 'fakultas');
@@ -103,12 +149,12 @@ $hasDeskripsi     = columnExistsAcara($koneksi, 'acara', 'deskripsi');
 $hasKuota         = columnExistsAcara($koneksi, 'acara', 'kuota');
 $hasTglSelesai    = columnExistsAcara($koneksi, 'acara', 'tanggal_selesai');
 
+/* Status sesuai enum tabel acara (tanpa 'aktif' yang tidak ada di enum). */
 $allowedStatus = [
     'draft',
     'pendaftaran_dibuka',
     'pendaftaran_ditutup',
     'sedang_berlangsung',
-    'aktif',
     'selesai',
     'dibatalkan',
 ];
@@ -285,6 +331,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
+}
+
+/* ============================================================
+   STATUS OTOMATIS
+   Dijalankan setelah POST supaya perubahan admin pada request ini
+   tidak dilawan, lalu jadwal jadi penentu akhirnya.
+   ============================================================ */
+$jumlahAutoSelesai = sinkronStatusAcaraOtomatis($koneksi, $hasTglSelesai);
+
+if ($jumlahAutoSelesai > 0 && $flash === null) {
+    $flash = [
+        'type'  => 'success',
+        'title' => 'Status Otomatis',
+        'msg'   => $jumlahAutoSelesai . ' acara otomatis ditandai "Selesai" karena waktu selesainya sudah lewat.',
+    ];
 }
 
 $editId   = (int) ($_GET['edit'] ?? 0);
@@ -530,6 +591,15 @@ require_once __DIR__ . '/../header.php';
         border-color: rgba(225, 29, 72, 0.65);
     }
 
+    /* Card yang sudah selesai: diredupkan sedikit agar beda dari yang masih aktif */
+    .acara-card.acara-selesai {
+        background-color: #fdf7f7;
+    }
+    .acara-card.acara-selesai:hover {
+        background-color: #ffffff;
+        box-shadow: 0 12px 24px -14px rgba(190, 18, 60, 0.22);
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .anim-acara-enter, .anim-item-stagger, .anim-modal-card, .anim-orb, .anim-bar, .acara-card {
             animation: none !important;
@@ -568,7 +638,8 @@ require_once __DIR__ . '/../header.php';
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
                 <?= $totalAktifAcara ?> Aktif
             </span>
-            <span class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs font-bold">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
                 <?= $totalSelesaiAcara ?> Selesai
             </span>
 
@@ -674,12 +745,15 @@ require_once __DIR__ . '/../header.php';
                 $aid       = (int) $ac['id'];
                 $stVal     = (string) ($ac['status'] ?? 'draft');
                 $isAktif   = in_array($stVal, ['aktif', 'pendaftaran_dibuka', 'sedang_berlangsung'], true);
+                $isSelesai = ($stVal === 'selesai');
+
+                /* Merah untuk selesai, abu gelap untuk dibatalkan, hijau untuk yang masih jalan. */
                 $badgeCls  = match ($stVal) {
                     'aktif', 'pendaftaran_dibuka', 'sedang_berlangsung' => 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
                     'pendaftaran_ditutup' => 'bg-amber-50 text-amber-800 border-amber-200/80',
-                    'selesai'    => 'bg-sky-50 text-sky-800 border-sky-200/80',
-                    'dibatalkan' => 'bg-rose-50 text-rose-800 border-rose-200/80',
-                    default      => 'bg-slate-100 text-slate-700 border-slate-200',
+                    'selesai'             => 'bg-rose-50 text-rose-800 border-rose-200/80',
+                    'dibatalkan'          => 'bg-slate-700 text-white border-slate-800',
+                    default               => 'bg-slate-100 text-slate-700 border-slate-200',
                 };
                 $pDf       = (int) ($ac['jml_pendaftar'] ?? 0);
                 $kuotaVal  = (int) ($ac['kuota'] ?? 0);
@@ -706,7 +780,7 @@ require_once __DIR__ . '/../header.php';
                      data-ruang-url="<?= htmlspecialchars('ruang_absensi.php?acara_id=' . $aid, ENT_QUOTES, 'UTF-8') ?>"
                      onclick="klikCardAcara(this)"
                      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();klikCardAcara(this);}"
-                     class="acara-card anim-item-stagger flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-4 sm:p-5 cursor-pointer select-none"
+                     class="acara-card anim-item-stagger <?= $isSelesai ? 'acara-selesai' : '' ?> flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-4 sm:p-5 cursor-pointer select-none"
                      style="--idx: <?= min($idxCard, 15) ?>;">
                     <div>
                         <div class="flex items-start justify-between gap-2.5">
@@ -724,6 +798,8 @@ require_once __DIR__ . '/../header.php';
                             <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border <?= $badgeCls ?>">
                                 <?php if ($isAktif): ?>
                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping"></span>
+                                <?php else: ?>
+                                    <span class="w-1.5 h-1.5 rounded-full <?= $isSelesai ? 'bg-rose-600' : 'bg-current opacity-60' ?>"></span>
                                 <?php endif; ?>
                                 <?= htmlspecialchars(labelStatusAcara($stVal), ENT_QUOTES, 'UTF-8') ?>
                             </span>
@@ -744,7 +820,7 @@ require_once __DIR__ . '/../header.php';
                             <span class="card-aksi-hint font-bold text-emerald-700">Buka Ruang Scan →</span>
                         </div>
                         <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
-                            <div class="anim-bar h-full rounded-full bg-emerald-600" style="width: <?= $pctKuota ?>%;"></div>
+                            <div class="anim-bar h-full rounded-full <?= $isSelesai ? 'bg-rose-500' : 'bg-emerald-600' ?>" style="width: <?= $pctKuota ?>%;"></div>
                         </div>
                     </div>
                 </div>
