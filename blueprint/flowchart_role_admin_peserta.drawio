@@ -1,0 +1,253 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="flowchart_admin_peserta_maincard_v4" name="Role Admin + Peserta + Main Card">
+    <mxGraphModel dx="2925" dy="1489" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2640" pageHeight="1380" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title_banner" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;strokeWidth=1.5;align=center;verticalAlign=middle;spacingLeft=16;spacingRight=14;" value="&lt;div style=&quot;line-height: 1.35;&quot;&gt;&lt;b style=&quot;font-size:15px;color:#0f172a&quot;&gt;FLOWCHART ROLE ADMIN &amp;amp; ROLE PESERTA — SISTEM MANAJEMEN ACARA &amp;amp; ABSENSI DIGITAL UNWAHAS&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569&quot;&gt;Koridor jalur diperluas agar panah balik (Scan Lagi &amp;amp; Absensi Manual) tidak menabrak teks/kotak | 4 Main Card sejajar penuh dengan flowchart.&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="56" width="1060" x="790" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_admin" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#94a3b8;strokeWidth=1;align=center;verticalAlign=middle;spacingLeft=14;" value="&lt;b style=&quot;font-size:11px;color:#1e3a8a&quot;&gt;1. ALUR ROLE ADMIN (PENGELOLA PENUH SISTEM)&lt;/b&gt;" vertex="1">
+          <mxGeometry height="26" width="365" x="1137.5" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="a_start" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#14532d;spacing=6;" value="Mulai (Role Admin)" vertex="1">
+          <mxGeometry height="62" width="165" x="60" y="226" as="geometry" />
+        </mxCell>
+        <mxCell id="a_idx" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Halaman Indeks (index.php)&lt;br/&gt;Klik Masuk ke Akun" vertex="1">
+          <mxGeometry height="64" width="210" x="260" y="225" as="geometry" />
+        </mxCell>
+        <mxCell id="a_login" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Halaman Login (login.php)&lt;br/&gt;Masukkan Email &amp;amp; Password" vertex="1">
+          <mxGeometry height="64" width="225" x="505" y="225" as="geometry" />
+        </mxCell>
+        <mxCell id="a_dec_login" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Login Valid &amp;amp;&lt;br/&gt;Akun Aktif?" vertex="1">
+          <mxGeometry height="90" width="150" x="770" y="212" as="geometry" />
+        </mxCell>
+        <mxCell id="a_dash" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Dashboard Admin&lt;br/&gt;Header, Top Bar, Sidebar&lt;br/&gt;Mini Card, Grafik, Sesi Aktif,&lt;br/&gt;Daftar Kehadiran Acara" vertex="1">
+          <mxGeometry height="78" width="255" x="1010" y="218" as="geometry" />
+        </mxCell>
+        <mxCell id="a_man_acara" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Manajemen Acara&lt;br/&gt;Klik Tambah Acara&lt;br/&gt;Isi Data &amp;amp; Simpan" vertex="1">
+          <mxGeometry height="78" width="240" x="1305" y="218" as="geometry" />
+        </mxCell>
+        <mxCell id="a_aksi_acara" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Filter Status / Cari Judul&lt;br/&gt;Aksi: Edit Data Acara,&lt;br/&gt;Hapus Acara, atau Ruang Scan" vertex="1">
+          <mxGeometry height="78" width="260" x="1585" y="218" as="geometry" />
+        </mxCell>
+        <mxCell id="a_dec_selesai" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Selesai Lebih Cepat&lt;br/&gt;atau Lewat Jam Selesai?" vertex="1">
+          <mxGeometry height="92" width="175" x="1885" y="211" as="geometry" />
+        </mxCell>
+        <mxCell id="a_set_selesai" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Ubah Status -&gt; Selesai&lt;br/&gt;(Atau Otomatis Selesai)&lt;br/&gt;Absensi Ditutup" vertex="1">
+          <mxGeometry height="70" width="235" x="2110" y="223" as="geometry" />
+        </mxCell>
+        <mxCell id="a_login_err" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Pesan Error Login&lt;br/&gt;Kembali ke Halaman Login" vertex="1">
+          <mxGeometry height="56" width="210" x="740" y="346" as="geometry" />
+        </mxCell>
+        <mxCell id="a_dh" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Daftar Hadir&lt;br/&gt;Pilih Card Acara Aktif&lt;br/&gt;Masuk Ruang Scan &amp;amp; Absensi" vertex="1">
+          <mxGeometry height="70" width="235" x="2060" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="a_disp" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Display Pintu Masuk&lt;br/&gt;QR Refresh Tiap 5 Detik&lt;br/&gt;(+ Submenu Daftar Hadir &amp;amp; TTD)" vertex="1">
+          <mxGeometry height="70" width="255" x="1750" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="a_dec_kendala" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Peserta Kendala&lt;br/&gt;Wi-Fi / Perangkat?" vertex="1">
+          <mxGeometry height="90" width="155" x="1535" y="440" as="geometry" />
+        </mxCell>
+        <mxCell id="a_manual" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Arahkan / Beri Perangkat&lt;br/&gt;Isi Absensi Manual&lt;br/&gt;Cek Daftar Hadir &amp;amp; TTD" vertex="1">
+          <mxGeometry height="70" width="240" x="1235" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="a_dok" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Dokumentasi Acara&lt;br/&gt;5 Kategori Wajib (1–5 Foto)&lt;br/&gt;+ Dokumentasi Tambahan" vertex="1">
+          <mxGeometry height="78" width="260" x="915" y="446" as="geometry" />
+        </mxCell>
+        <mxCell id="a_print_ev" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Print / Download Acara&lt;br/&gt;Cetak / Simpan PDF atau Excel&lt;br/&gt;(Ringkasan, Sesi, Absen, TTD, Dok)" vertex="1">
+          <mxGeometry height="74" width="260" x="595" y="448" as="geometry" />
+        </mxCell>
+        <mxCell id="a_lap" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Laporan&lt;br/&gt;Filter Waktu, Acara &amp;amp; Sesi&lt;br/&gt;Grafik, Persentase, Reset &amp;amp; PDF/Excel" vertex="1">
+          <mxGeometry height="76" width="275" x="587.5" y="596" as="geometry" />
+        </mxCell>
+        <mxCell id="a_log" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Log Aktivitas&lt;br/&gt;Filter Aksi, Cari Manual &amp;amp; Waktu&lt;br/&gt;Pantau Riwayat, Print &amp;amp; Download" vertex="1">
+          <mxGeometry height="76" width="270" x="920" y="596" as="geometry" />
+        </mxCell>
+        <mxCell id="a_akun" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Kelola Akun&lt;br/&gt;Akun Admin (Email)&lt;br/&gt;Edit, Hapus &amp;amp; Nonaktifkan Akun" vertex="1">
+          <mxGeometry height="76" width="265" x="1240" y="596" as="geometry" />
+        </mxCell>
+        <mxCell id="a_end" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#7f1d1d;spacing=6;" value="Selesai (Admin)" vertex="1">
+          <mxGeometry height="56" width="145" x="1555" y="606" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_peserta" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#94a3b8;strokeWidth=1;align=center;verticalAlign=middle;spacingLeft=14;" value="&lt;b style=&quot;font-size:11px;color:#78350f&quot;&gt;2. ALUR ROLE PESERTA (SAAT MASUK RUANGAN ACARA)&lt;/b&gt;" vertex="1">
+          <mxGeometry height="26" width="430" x="1105" y="780" as="geometry" />
+        </mxCell>
+        <mxCell id="u_start" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#14532d;spacing=6;" value="Mulai (Role Peserta)&lt;br/&gt;Datang ke Lokasi / Pintu Masuk" vertex="1">
+          <mxGeometry height="68" width="200" x="60" y="870" as="geometry" />
+        </mxCell>
+        <mxCell id="u_dec_kendala" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Ada Kendala Wi-Fi&lt;br/&gt;atau Perangkat?" vertex="1">
+          <mxGeometry height="90" width="155" x="310" y="859" as="geometry" />
+        </mxCell>
+        <mxCell id="u_scan" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.5;fontSize=11;fontColor=#78350f;spacing=6;" value="Scan QR Code Acara&lt;br/&gt;(Token QR Refresh Tiap 5 Detik)" vertex="1">
+          <mxGeometry height="68" width="240" x="530" y="870" as="geometry" />
+        </mxCell>
+        <mxCell id="u_dec_time" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Masih Dalam Batas Waktu&lt;br/&gt;&amp;amp; Acara Belum Selesai?" vertex="1">
+          <mxGeometry height="92" width="175" x="845" y="858" as="geometry" />
+        </mxCell>
+        <mxCell id="u_isi_form" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.5;fontSize=11;fontColor=#78350f;spacing=6;" value="Isi Form Daftar Hadir:&lt;br/&gt;1. Asal (UNWAHAS / Kampus Lain / Umum / Manual)&lt;br/&gt;2. NIM atau ID Peserta &amp;amp; Nama Lengkap&lt;br/&gt;3. Program Studi / Instansi&lt;br/&gt;4. No HP / WA (Awalan 08) &amp;amp; Tanda Tangan" vertex="1">
+          <mxGeometry height="116" width="365" x="1090" y="846" as="geometry" />
+        </mxCell>
+        <mxCell id="u_kirim" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.5;fontSize=11;fontColor=#78350f;spacing=6;" value="Klik Kirim&lt;br/&gt;Daftar Hadir" vertex="1">
+          <mxGeometry height="64" width="175" x="1510" y="872" as="geometry" />
+        </mxCell>
+        <mxCell id="u_info" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.5;fontSize=11;fontColor=#78350f;spacing=6;" value="Muncul Informasi Status&lt;br/&gt;(Tercatat Hadir / Belum)&lt;br/&gt;Keluar dari Halaman" vertex="1">
+          <mxGeometry height="70" width="235" x="1740" y="869" as="geometry" />
+        </mxCell>
+        <mxCell id="u_end" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#7f1d1d;spacing=6;" value="Selesai Absensi&lt;br/&gt;(Masuk Ruangan)" vertex="1">
+          <mxGeometry height="64" width="150" x="2030" y="872" as="geometry" />
+        </mxCell>
+        <mxCell id="u_lapor" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.5;fontSize=11;fontColor=#78350f;spacing=6;" value="Melapor ke Admin /&lt;br/&gt;Pembuat Acara" vertex="1">
+          <mxGeometry height="64" width="205" x="285" y="1112" as="geometry" />
+        </mxCell>
+        <mxCell id="u_manual_admin" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#0d9488;strokeWidth=1.5;fontSize=10;fontColor=#134e4a;spacing=6;" value="Admin Mengarahkan / Memberi&lt;br/&gt;Perangkat untuk Absensi Manual" vertex="1">
+          <mxGeometry height="68" width="240" x="555" y="1110" as="geometry" />
+        </mxCell>
+        <mxCell id="u_timeout" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.5;fontSize=11;fontColor=#78350f;spacing=6;" value="Halaman Tertutup Otomatis&lt;br/&gt;(Kehabisan Waktu / Selesai)&lt;br/&gt;Scan Ulang QR Terbaru" vertex="1">
+          <mxGeometry height="72" width="235" x="815" y="1000" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_maincard" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e2e8f0;strokeColor=#94a3b8;strokeWidth=1;align=center;verticalAlign=middle;spacingLeft=14;" value="&lt;b style=&quot;font-size:11px;color:#0f172a&quot;&gt;3. MAIN CARD RINGKASAN FITUR &amp;amp; KETENTUAN SISTEM&lt;/b&gt;" vertex="1">
+          <mxGeometry height="26" width="410" x="1115" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#1d4ed8;strokeWidth=1.5;align=left;verticalAlign=top;spacingLeft=14;spacingRight=14;spacingTop=12;spacingBottom=12;" value="&lt;div style=&#39;text-align:left;line-height:1.45&#39;&gt;&lt;b style=&#39;font-size:12px;color:#1e3a8a&#39;&gt;MAIN CARD 1 — PEMBUKA, DASHBOARD &amp;amp; MANAJEMEN ACARA&lt;/b&gt;&lt;br/&gt;&lt;span style=&#39;font-size:10px;color:#1e293b&#39;&gt;• &lt;b&gt;Indeks &amp;amp; Login:&lt;/b&gt; Sambutan UNWAHAS (fleksibel acara umum), tombol Masuk ke Akun; login email &amp;amp; password ke Dashboard Admin.&lt;br/&gt;• &lt;b&gt;Layout &amp;amp; Dashboard:&lt;/b&gt; Header, Top Bar, Sidebar (Dashboard, Manajemen Acara, Daftar Hadir, Laporan, Log Aktivitas, Kelola Akun). Mini card (total acara, terdaftar, check-in, % hadir), grafik pendaftaran vs kehadiran, sesi aktif, daftar kehadiran acara.&lt;br/&gt;• &lt;b&gt;Manajemen Acara:&lt;/b&gt; Tambah Acara (judul, kategori, status, fakultas, penyelenggara, kuota, lokasi, waktu mulai/selesai &amp;amp; jam, deskripsi). Filter kelola/status, cari judul, aksi Edit/Hapus/Ruang Scan. Penutupan manual ke Selesai atau otomatis lewat jam selesai.&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="615" x="60" y="1330" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;strokeWidth=1.5;align=left;verticalAlign=top;spacingLeft=14;spacingRight=14;spacingTop=12;spacingBottom=12;" value="&lt;div style=&#39;text-align:left;line-height:1.45&#39;&gt;&lt;b style=&#39;font-size:12px;color:#78350f&#39;&gt;MAIN CARD 2 — DAFTAR HADIR, QR 5 DETIK &amp;amp; ABSENSI MANUAL&lt;/b&gt;&lt;br/&gt;&lt;span style=&#39;font-size:10px;color:#1e293b&#39;&gt;• &lt;b&gt;Kartu Acara Aktif:&lt;/b&gt; Menu Daftar Hadir menampilkan acara yang masih dibuka/belum selesai (bukan selesai/dibatalkan). Klik kartu masuk ke Ruang Scan &amp;amp; Absensi.&lt;br/&gt;• &lt;b&gt;Display Pintu Masuk &amp;amp; QR 5 Detik:&lt;/b&gt; Layar QR pintu masuk dengan token refresh otomatis tiap 5 detik. Jika kelamaan setelah scan, halaman pendaftaran tertutup otomatis (kehabisan waktu).&lt;br/&gt;• &lt;b&gt;Form &amp;amp; Submenu Daftar Hadir:&lt;/b&gt; Asal peserta (UNWAHAS, kampus lain, umum, lainnya/manual), NIM/ID, nama, prodi/instansi, No HP/WA (08...), tanda tangan, klik Kirim. Kendala Wi-Fi/perangkat lapor admin untuk Absensi Manual. Submenu Daftar Hadir mencatat no, NIM/ID, nama, instansi, prodi, HP, metode (QR/manual), status, waktu, &amp;amp; TTD.&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="615" x="695" y="1330" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#0d9488;strokeWidth=1.5;align=left;verticalAlign=top;spacingLeft=14;spacingRight=14;spacingTop=12;spacingBottom=12;" value="&lt;div style=&#39;text-align:left;line-height:1.45&#39;&gt;&lt;b style=&#39;font-size:12px;color:#134e4a&#39;&gt;MAIN CARD 3 — DOKUMENTASI 5 KATEGORI &amp;amp; CETAK ACARA&lt;/b&gt;&lt;br/&gt;&lt;span style=&#39;font-size:10px;color:#1e293b&#39;&gt;• &lt;b&gt;5 Kategori Wajib (min 1 foto, maks 5 foto per kategori):&lt;/b&gt;&lt;br/&gt;  1) Flyer dan poster acara (flyer, poster, materi publikasi)&lt;br/&gt;  2) Dokumentasi pembukaan (registrasi, sambutan, kegiatan awal)&lt;br/&gt;  3) Dokumentasi pelaksanaan kegiatan (proses, pemateri, peserta, inti)&lt;br/&gt;  4) Dokumentasi penutupan (penutupan, sertifikat, sesi akhir)&lt;br/&gt;  5) Bukti pendukung dan kehadiran (daftar hadir, kelengkapan)&lt;br/&gt;• &lt;b&gt;Dokumentasi Tambahan:&lt;/b&gt; Bagian bawah untuk foto di luar 5 kategori wajib.&lt;br/&gt;• &lt;b&gt;Print / Download Acara:&lt;/b&gt; Ekspor PDF atau Excel berisi ringkasan kehadiran, rekap sesi absensi, daftar hadir &amp;amp; tanda tangan, serta dokumentasi.&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="615" x="1330" y="1330" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#475569;strokeWidth=1.5;align=left;verticalAlign=top;spacingLeft=14;spacingRight=14;spacingTop=12;spacingBottom=12;" value="&lt;div style=&#39;text-align:left;line-height:1.45&#39;&gt;&lt;b style=&#39;font-size:12px;color:#0f172a&#39;&gt;MAIN CARD 4 — LAPORAN, LOG AKTIVITAS &amp;amp; KELOLA AKUN&lt;/b&gt;&lt;br/&gt;&lt;span style=&#39;font-size:10px;color:#1e293b&#39;&gt;• &lt;b&gt;Menu Laporan:&lt;/b&gt; Rekap pendaftaran &amp;amp; kehadiran per acara/sesi, grafik pendaftar vs check-in, % hadir (check-in / terdaftar), rekap sesi. Filter waktu (hari ini, 7 hari, 1 bulan, manual), acara, sesi, Reset Filter, Print/PDF/Excel.&lt;br/&gt;• &lt;b&gt;Menu Log Aktivitas:&lt;/b&gt; Riwayat pengguna, check-in, manajemen acara, perubahan data. Filter aksi (create acara/akun/sesi, delete/duplikat acara, login/logout, tambah pendaftaran), cari manual, rentang waktu, Print &amp;amp; Download.&lt;br/&gt;• &lt;b&gt;Menu Kelola Akun:&lt;/b&gt; Akun admin (login email), Edit, Hapus, Nonaktifkan akun (akun nonaktif/terhapus tidak bisa login kembali).&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="250" width="615" x="1965" y="1330" as="geometry" />
+        </mxCell>
+        <mxCell id="ae1" edge="1" parent="1" source="a_start" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_idx" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae2" edge="1" parent="1" source="a_idx" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_login" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae3" edge="1" parent="1" source="a_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_dec_login" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae4" edge="1" parent="1" source="a_dec_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#dc2626;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="a_login_err" value="Gagal">
+          <mxGeometry relative="1" x="-0.1818" y="-5" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ae5" edge="1" parent="1" source="a_login_err" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#dc2626;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_login" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae6" edge="1" parent="1" source="a_dec_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#16a34a;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="a_dash" value="Sukses">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae7" edge="1" parent="1" source="a_dash" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_man_acara" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae8" edge="1" parent="1" source="a_man_acara" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_aksi_acara" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae9" edge="1" parent="1" source="a_aksi_acara" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_dec_selesai" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae10" edge="1" parent="1" source="a_dec_selesai" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="a_set_selesai" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae11" edge="1" parent="1" source="a_set_selesai" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.711;entryY=-0.019;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;entryPerimeter=0;" target="a_dh" value="">
+          <mxGeometry relative="1" x="0.3379" as="geometry">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ae12" edge="1" parent="1" source="a_dec_selesai" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.15;entryY=0;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="a_dh" value="Belum">
+          <mxGeometry relative="1" x="-0.003" as="geometry">
+            <mxPoint x="1" as="offset" />
+            <Array as="points">
+              <mxPoint x="1972.5" y="370" />
+              <mxPoint x="2095.3" y="370" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ae13" edge="1" parent="1" source="a_dh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_disp" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae14" edge="1" parent="1" source="a_disp" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_dec_kendala" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae15" edge="1" parent="1" source="a_dec_kendala" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="a_manual" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae16" edge="1" parent="1" source="a_manual" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_dok" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae17" edge="1" parent="1" source="a_dec_kendala" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="a_dok" value="Tidak">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1612" y="546" />
+              <mxPoint x="1045" y="546" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ae18" edge="1" parent="1" source="a_dok" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_print_ev" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae19" edge="1" parent="1" source="a_print_ev" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_lap" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae20" edge="1" parent="1" source="a_lap" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_log" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae21" edge="1" parent="1" source="a_log" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_akun" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ae22" edge="1" parent="1" source="a_akun" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="a_end" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue1" edge="1" parent="1" source="u_start" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_dec_kendala" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue2" edge="1" parent="1" source="u_dec_kendala" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="u_scan" value="Tidak">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue3" edge="1" parent="1" source="u_dec_kendala" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="u_lapor" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue4" edge="1" parent="1" source="u_lapor" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#0d9488;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_manual_admin" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue5" edge="1" parent="1" source="u_manual_admin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#0d9488;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_isi_form" value="">
+          <mxGeometry relative="1" x="-0.2176" as="geometry">
+            <mxPoint x="1272.5" y="1030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ue6" edge="1" parent="1" source="u_scan" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_dec_time" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue7" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#dc2626;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="u_timeout" value="Tidak / Timeout">
+          <mxGeometry relative="1" x="-0.2245" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="932.5" y="951" as="sourcePoint" />
+            <mxPoint x="932.5" y="991" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ue8" edge="1" parent="1" source="u_timeout" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#dc2626;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="u_scan" value="Scan Lagi">
+          <mxGeometry relative="1" x="-0.2917" y="-3" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="610" y="835.9999999999998" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ue9" edge="1" parent="1" source="u_dec_time" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#16a34a;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="u_isi_form" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue10" edge="1" parent="1" source="u_isi_form" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_kirim" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue11" edge="1" parent="1" source="u_kirim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_info" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ue12" edge="1" parent="1" source="u_info" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="u_end" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

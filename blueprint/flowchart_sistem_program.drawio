@@ -1,0 +1,387 @@
+<mxfile host="app.diagrams.net" pages="2">
+  <diagram id="flowchart_sistem" name="Flowchart Sistem">
+    <mxGraphModel dx="3365" dy="1665" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2200" pageHeight="1500" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title_banner" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;strokeWidth=1.5;align=center;spacingLeft=16;spacingRight=12;" value="&lt;b style=&quot;font-size:15px&quot;&gt;FLOWCHART SISTEM — SISTEM MANAJEMEN ACARA &amp;amp; ABSENSI DIGITAL UNWAHAS&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size: 11px; color: rgb(71, 85, 105);&quot;&gt;Alur menyeluruh: Halaman Indeks -&amp;gt; Login Admin -&amp;gt; Dashboard -&amp;gt; Manajemen Acara &amp;amp; Status Selesai -&amp;gt; Daftar Hadir / Ruang Scan (Display QR 5s, Timeout, Absensi Manual) -&amp;gt; Dokumentasi 5 Kategori Wajib -&amp;gt; Print/Download -&amp;gt; Laporan -&amp;gt; Log Aktivitas -&amp;gt; Kelola Akun.&lt;/span&gt;" vertex="1">
+          <mxGeometry height="60" width="1355" x="460.5" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="s_start" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#14532d;spacing=6;" value="Mulai&lt;br/&gt;Akses Halaman Indeks" vertex="1">
+          <mxGeometry height="64" width="175" x="188" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="s_index" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=16;fillColor=#f3e8ff;strokeColor=#9333ea;strokeWidth=1.5;fontSize=10;fontColor=#581c87;spacingLeft=12;spacingRight=12;spacingTop=6;spacingBottom=6;" value="Halaman Indeks (index.php)&lt;br/&gt;Sambutan &amp;amp; Tombol Masuk ke Akun" vertex="1">
+          <mxGeometry height="70" width="235" x="428" y="212" as="geometry" />
+        </mxCell>
+        <mxCell id="s_login" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=16;fillColor=#f3e8ff;strokeColor=#9333ea;strokeWidth=1.5;fontSize=10;fontColor=#581c87;spacingLeft=12;spacingRight=12;spacingTop=6;spacingBottom=6;" value="Halaman Login (login.php)&lt;br/&gt;Input Email &amp;amp; Password Admin" vertex="1">
+          <mxGeometry height="70" width="225" x="758" y="212" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dec_login" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Akun Valid &amp;amp;&lt;br/&gt;Status Aktif?" vertex="1">
+          <mxGeometry height="90" width="145" x="1023" y="202" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dash" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Dashboard Admin&lt;br/&gt;Header, Top Bar, Sidebar&lt;br/&gt;Mini Card, Grafik, Sesi Aktif,&lt;br/&gt;Daftar Kehadiran Acara" vertex="1">
+          <mxGeometry height="78" width="250" x="1258" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="s_acara_menu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Manajemen Acara&lt;br/&gt;Klik Tambah Acara, Filter Status,&lt;br/&gt;Filter Kelola Data &amp;amp; Cari Judul" vertex="1">
+          <mxGeometry height="78" width="250" x="1543" y="208" as="geometry" />
+        </mxCell>
+        <mxCell id="s_acara_add" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=16;fillColor=#f3e8ff;strokeColor=#9333ea;strokeWidth=1.5;fontSize=10;fontColor=#581c87;spacingLeft=12;spacingRight=12;spacingTop=6;spacingBottom=6;" value="Tambah Acara Baru&lt;br/&gt;Judul, Kategori, Status, Fakultas,&lt;br/&gt;Penyelenggara, Kuota, Lokasi,&lt;br/&gt;Waktu Mulai/Selesai &amp;amp; Deskripsi" vertex="1">
+          <mxGeometry height="82" width="265" x="1888" y="206" as="geometry" />
+        </mxCell>
+        <mxCell id="s_err_login" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Tampilkan Pesan Error&lt;br/&gt;Kembali ke Form Login" vertex="1">
+          <mxGeometry height="64" width="205" x="993" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="s_acara_kelola" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Kelola Data Acara&lt;br/&gt;Aksi: Edit Data / Hapus / Ruang Scan&lt;br/&gt;List Keseluruhan Acara" vertex="1">
+          <mxGeometry height="78" width="265" x="1888" y="456" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dec_selesai" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Acara Selesai Lebih Cepat&lt;br/&gt;atau Lewat Jam Selesai?" vertex="1">
+          <mxGeometry height="92" width="175" x="1608" y="449" as="geometry" />
+        </mxCell>
+        <mxCell id="s_acara_tutup" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Status Selesai&lt;br/&gt;(Manual / Otomatis)&lt;br/&gt;Tidak Terima Absensi Lagi" vertex="1">
+          <mxGeometry height="70" width="210" x="1293" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dh_menu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Daftar Hadir&lt;br/&gt;Card Acara Belum Selesai&lt;br/&gt;(Bukan Selesai / Dibatalkan)" vertex="1">
+          <mxGeometry height="70" width="230" x="1023" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="s_ruang_scan" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Ruang Scan &amp;amp; Absensi&lt;br/&gt;Card Header Info Acara&lt;br/&gt;Pilih Submenu / Display Pintu Masuk" vertex="1">
+          <mxGeometry height="70" width="235" x="688" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="s_qr_disp" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Display Pintu Masuk &amp;amp; QR&lt;br/&gt;Token QR Refresh Tiap 5 Detik&lt;br/&gt;Peserta Scan Saat Masuk Ruangan" vertex="1">
+          <mxGeometry height="74" width="240" x="318" y="458" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dec_qr" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Scan QR Valid &amp;amp;&lt;br/&gt;Belum Timeout?" vertex="1">
+          <mxGeometry height="92" width="150" x="363" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="s_qr_timeout" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Halaman Pendaftaran&lt;br/&gt;Tertutup Otomatis&lt;br/&gt;(Kehabisan Waktu)" vertex="1">
+          <mxGeometry height="68" width="175" x="48" y="620" as="geometry" />
+        </mxCell>
+        <mxCell id="s_form_absen" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=16;fillColor=#f3e8ff;strokeColor=#9333ea;strokeWidth=1.5;fontSize=10;fontColor=#581c87;spacingLeft=12;spacingRight=12;spacingTop=6;spacingBottom=6;" value="Isi Form Daftar Hadir&lt;br/&gt;Asal Peserta, NIM/ID, Nama,&lt;br/&gt;Prodi/Instansi, No HP (08...), TTD&lt;br/&gt;Klik Kirim Daftar Hadir" vertex="1">
+          <mxGeometry height="82" width="250" x="608" y="615" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dec_kendala" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="Ada Kendala&lt;br/&gt;Wi-Fi / Perangkat?" vertex="1">
+          <mxGeometry height="92" width="150" x="983" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="s_manual" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Absensi Manual&lt;br/&gt;Admin Arahkan / Beri Perangkat&lt;br/&gt;Input Manual Peserta" vertex="1">
+          <mxGeometry height="68" width="225" x="1198" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="s_simpan_absen" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e0f2fe;strokeColor=#0284c7;strokeWidth=1.5;fontSize=10;fontColor=#0c4a6e;spacingTop=10;spacing=6;" value="Simpan &amp;amp; Tampilkan Status&lt;br/&gt;Tercatat Hadir / Belum&lt;br/&gt;Masuk Submenu Daftar Hadir" vertex="1">
+          <mxGeometry height="72" width="235" x="1503" y="620" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dok" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Dokumentasi Acara&lt;br/&gt;5 Kategori Wajib (Min 1 - Maks 5 Foto)&lt;br/&gt;+ Dokumentasi Tambahan" vertex="1">
+          <mxGeometry height="78" width="265" x="1743" y="768" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dec_dok" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" value="5 Kategori Wajib Lengkap&lt;br/&gt;&amp;amp; Jumlah Foto Valid (1-5)?" vertex="1">
+          <mxGeometry height="94" width="160" x="1543" y="760" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dok_err" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Peringatan Lengkapi&lt;br/&gt;5 Kategori Wajib (1-5 Foto)" vertex="1">
+          <mxGeometry height="62" width="200" x="1523" y="922" as="geometry" />
+        </mxCell>
+        <mxCell id="s_print_acara" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=16;fillColor=#f3e8ff;strokeColor=#9333ea;strokeWidth=1.5;fontSize=10;fontColor=#581c87;spacingLeft=12;spacingRight=12;spacingTop=6;spacingBottom=6;" value="Menu Print / Download Acara&lt;br/&gt;Ekspor PDF / Excel&lt;br/&gt;Ringkasan, Sesi, Absen &amp;amp; TTD, Dok" vertex="1">
+          <mxGeometry height="78" width="245" x="1183" y="768" as="geometry" />
+        </mxCell>
+        <mxCell id="s_lap" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Laporan&lt;br/&gt;Filter Waktu, Acara &amp;amp; Sesi&lt;br/&gt;Grafik, Persentase &amp;amp; PDF/Excel" vertex="1">
+          <mxGeometry height="78" width="235" x="898" y="768" as="geometry" />
+        </mxCell>
+        <mxCell id="s_log" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Log Aktivitas&lt;br/&gt;Filter Aksi, Cari Manual &amp;amp; Waktu&lt;br/&gt;Pantau Riwayat, Print &amp;amp; Download" vertex="1">
+          <mxGeometry height="78" width="235" x="618" y="768" as="geometry" />
+        </mxCell>
+        <mxCell id="s_akun" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" value="Menu Kelola Akun&lt;br/&gt;Akun Admin (Email), Edit, Hapus,&lt;br/&gt;Nonaktifkan (Blokir Login)" vertex="1">
+          <mxGeometry height="78" width="230" x="343" y="768" as="geometry" />
+        </mxCell>
+        <mxCell id="s_end" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#7f1d1d;spacing=6;" value="Selesai" vertex="1">
+          <mxGeometry height="58" width="100" x="208" y="778" as="geometry" />
+        </mxCell>
+        <mxCell id="se1" edge="1" parent="1" source="s_start" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_index" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se2" edge="1" parent="1" source="s_index" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_login" value="Masuk ke Akun">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se3" edge="1" parent="1" source="s_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dec_login" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se4" edge="1" parent="1" source="s_dec_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_err_login" value="Tidak">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se5" edge="1" parent="1" source="s_err_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_login" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se6" edge="1" parent="1" source="s_dec_login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_dash" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se7" edge="1" parent="1" source="s_dash" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_acara_menu" value="">
+          <mxGeometry relative="1" x="0.027" as="geometry">
+            <Array as="points">
+              <mxPoint x="1508" y="247" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="se8" edge="1" parent="1" source="s_acara_menu" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_acara_add" value="Tambah">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se9" edge="1" parent="1" source="s_acara_add" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_acara_kelola" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se10" edge="1" parent="1" source="s_acara_kelola" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dec_selesai" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se11" edge="1" parent="1" source="s_dec_selesai" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_acara_tutup" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se12" edge="1" parent="1" source="s_dec_selesai" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.463;entryY=1.008;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;entryPerimeter=0;fontStyle=1" target="s_dh_menu" value="Belum">
+          <mxGeometry relative="1" x="0.0188" as="geometry">
+            <Array as="points">
+              <mxPoint x="1695.5" y="560" />
+              <mxPoint x="1129.5" y="560" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="se13" edge="1" parent="1" source="s_dh_menu" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_ruang_scan" value="Klik Card">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se14" edge="1" parent="1" source="s_ruang_scan" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_qr_disp" value="Display Pintu Masuk">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se15" edge="1" parent="1" source="s_qr_disp" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dec_qr" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se16" edge="1" parent="1" source="s_dec_qr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_qr_timeout" value="Timeout / Tidak Valid">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se17" edge="1" parent="1" source="s_qr_timeout" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_qr_disp" value="Scan Ulang">
+          <mxGeometry relative="1" x="-0.5447" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="se18" edge="1" parent="1" source="s_dec_qr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_form_absen" value="Valid">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se19" edge="1" parent="1" source="s_form_absen" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dec_kendala" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se20" edge="1" parent="1" source="s_dec_kendala" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_manual" value="Ya">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se21" edge="1" parent="1" source="s_manual" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_simpan_absen" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se22" edge="1" parent="1" source="s_dec_kendala" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_simpan_absen" value="Tidak">
+          <mxGeometry relative="1" x="-0.0008" as="geometry">
+            <Array as="points">
+              <mxPoint x="1058" y="725" />
+              <mxPoint x="1620.5" y="725" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="se23" edge="1" parent="1" source="s_simpan_absen" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dok" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1875" y="652" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="se24" edge="1" parent="1" source="s_dok" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dec_dok" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se25" edge="1" parent="1" source="s_dec_dok" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_dok_err" value="Belum Lengkap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se26" edge="1" parent="1" source="s_dok_err" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_dok" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se27" edge="1" parent="1" source="s_dec_dok" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;fontStyle=1" target="s_print_acara" value="Lengkap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se28" edge="1" parent="1" source="s_print_acara" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_lap" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se29" edge="1" parent="1" source="s_lap" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_log" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se30" edge="1" parent="1" source="s_log" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_akun" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="se31" edge="1" parent="1" source="s_akun" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" target="s_end" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="flowchart_program" name="Flowchart Program">
+    <mxGraphModel dx="1800" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2200" pageHeight="1500" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title_banner" value="&lt;b style=&#39;font-size:15px&#39;&gt;FLOWCHART PROGRAM — SISTEM MANAJEMEN ACARA &amp; ABSENSI DIGITAL UNWAHAS&lt;/b&gt;&lt;br/&gt;&lt;span style=&#39;font-size:11px;color:#475569&#39;&gt;Alur logika pemrograman: Load index.php -&gt; Autentikasi login.php -&gt; Render Dashboard -&gt; Simpan/Edit Acara &amp; Cek Waktu/Status -&gt; Query Daftar Hadir Aktif -&gt; Token QR 5 Detik &amp; Timer Expired -&gt; Validasi Form (08 &amp; TTD) -&gt; Validasi 5 Kategori Dokumentasi (1-5 Foto) -&gt; Rekap, Ekspor &amp; Log Aktivitas.&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;strokeWidth=1.5;align=left;spacingLeft=16;spacingRight=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1980" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="p_start" value="START&lt;br/&gt;Load index.php" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#14532d;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="125" width="165" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p_auth" value="POST login.php&lt;br/&gt;Cek Email, Password Hash&lt;br/&gt;&amp;amp; Status Aktif Akun" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="245" y="120" width="225" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="p_dec_auth" value="Auth Valid &amp;amp;&lt;br/&gt;Role == Admin?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="515" y="112" width="150" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="p_sess" value="Init $_SESSION&lt;br/&gt;Query Rekap &amp;amp; Grafik&lt;br/&gt;Render Dashboard" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e0f2fe;strokeColor=#0284c7;strokeWidth=1.5;fontSize=10;fontColor=#0c4a6e;spacingTop=10;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="715" y="120" width="220" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="p_ev_save" value="Simpan / Edit Acara&lt;br/&gt;Validasi Judul, Kategori,&lt;br/&gt;Status, Kuota, Lokasi &amp;amp; Waktu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="980" y="120" width="235" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="p_dec_time" value="status IN (&#39;selesai&#39;,&#39;dibatalkan&#39;)&lt;br/&gt;OR now() &amp;gt; waktu_selesai?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="110" width="195" height="94" as="geometry" />
+        </mxCell>
+        <mxCell id="p_auto_close" value="Set status = &#39;selesai&#39;&lt;br/&gt;Tutup Akses Absensi&lt;br/&gt;Tampilkan Info Selesai" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1505" y="120" width="220" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="p_auth_fail" value="Set Flash Error&lt;br/&gt;Redirect ke login.php" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="485" y="250" width="210" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="p_filter_dh" value="Query Acara Aktif&lt;br/&gt;WHERE status NOT IN&lt;br/&gt;(&#39;selesai&#39;,&#39;dibatalkan&#39;) &amp;amp; now() &amp;lt;= selesai" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e0f2fe;strokeColor=#0284c7;strokeWidth=1.5;fontSize=10;fontColor=#0c4a6e;spacingTop=10;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1505" y="368" width="240" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_qr_gen" value="Generate Token QR&lt;br/&gt;Interval Refresh = 5 Detik&lt;br/&gt;Set Batas Waktu Form" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1225" y="368" width="230" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_dec_exp" value="Token Valid &amp;amp;&lt;br/&gt;Belum Kehabisan Waktu?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="995" y="360" width="175" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="p_exp_close" value="Tutup Halaman Pendaftaran&lt;br/&gt;Tampilkan Pesan Timeout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="730" y="374" width="215" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="p_val_form" value="Validasi Input Form&lt;br/&gt;Asal, NIM/ID, Nama, Prodi/Instansi,&lt;br/&gt;No HP Awal &#39;08&#39; &amp;amp; Tanda Tangan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="445" y="368" width="240" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_dec_form" value="Semua Field &amp;amp;&lt;br/&gt;Format No HP &#39;08&#39; Valid?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="490" y="522" width="165" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="p_form_err" value="Tampilkan Pesan Validasi&lt;br/&gt;Kembali ke Form / Input Manual" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="230" y="536" width="210" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="p_ins_absen" value="INSERT INTO absensi&lt;br/&gt;Catat Metode (qr / manual),&lt;br/&gt;Waktu Check-in &amp;amp; TTD" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e0f2fe;strokeColor=#0284c7;strokeWidth=1.5;fontSize=10;fontColor=#0c4a6e;spacingTop=10;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="715" y="530" width="230" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_val_dok" value="Cek Upload Dokumentasi&lt;br/&gt;5 Kategori Wajib (1..5 Foto)&lt;br/&gt;+ Dokumentasi Tambahan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="995" y="530" width="240" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_dec_dok" value="Tiap Kategori Wajib&lt;br/&gt;Memiliki 1..5 Foto Valid?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;strokeWidth=1.5;fontSize=10;fontColor=#713f12;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="1285" y="522" width="170" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="p_dok_rej" value="Tolak / Minta Lengkapi&lt;br/&gt;Jumlah Foto Tiap Kategori (1-5)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1515" y="536" width="225" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="p_ins_dok" value="Simpan File Dokumentasi&lt;br/&gt;Hitung Persentase Hadir&lt;br/&gt;(Check-in / Terdaftar * 100%)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e0f2fe;strokeColor=#0284c7;strokeWidth=1.5;fontSize=10;fontColor=#0c4a6e;spacingTop=10;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1515" y="686" width="245" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_export" value="Filter Rentang Waktu / Acara / Sesi&lt;br/&gt;Ekspor PDF &amp;amp; Excel&lt;br/&gt;Catat log_aktivitas &amp;amp; Cek Akun" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;fontColor=#1e3a8a;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="686" width="265" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="p_end" value="END" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;strokeWidth=2;fontStyle=1;fontSize=11;fontColor=#7f1d1d;spacing=6;" vertex="1" parent="1">
+          <mxGeometry x="1015" y="696" width="115" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="pe1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_start" target="p_auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_auth" target="p_dec_auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe3" value="Tidak" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_auth" target="p_auth_fail">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_auth_fail" target="p_auth">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="357" y="283" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pe5" value="Ya" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_auth" target="p_sess">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_sess" target="p_ev_save">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_ev_save" target="p_dec_time">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe8" value="Ya" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_time" target="p_auto_close">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe9" value="Tidak" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_time" target="p_filter_dh">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1357" y="320" />
+              <mxPoint x="1625" y="320" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pe10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_filter_dh" target="p_qr_gen">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_qr_gen" target="p_dec_exp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe12" value="Tidak" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_exp" target="p_exp_close">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe13" value="Ya" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_exp" target="p_val_form">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1082" y="480" />
+              <mxPoint x="565" y="480" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pe14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_val_form" target="p_dec_form">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe15" value="Tidak" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_form" target="p_form_err">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_form_err" target="p_val_form">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="335" y="406" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pe17" value="Ya" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_form" target="p_ins_absen">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe18" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_ins_absen" target="p_val_dok">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe19" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_val_dok" target="p_dec_dok">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe20" value="Tidak" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_dok" target="p_dok_rej">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe21" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dok_rej" target="p_val_dok">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1627" y="505" />
+              <mxPoint x="1115" y="505" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pe22" value="Ya" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_dec_dok" target="p_ins_dok">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1370" y="645" />
+              <mxPoint x="1637" y="645" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pe23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_ins_dok" target="p_export">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pe24" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#334155;strokeWidth=1.5;fontSize=10;fontColor=#0f172a;labelBackgroundColor=#ffffff;spacing=2;" edge="1" parent="1" source="p_export" target="p_end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
